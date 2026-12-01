@@ -1,0 +1,1639 @@
+import { createClient } from "./supabase/client";
+import {
+  Profile,
+  WatchLog,
+  EpisodeLog,
+  ReviewComment,
+  CustomList,
+  AnimeCache,
+  WatchStatus,
+  AniListAnime,
+} from "@/types/koma";
+
+const LOCAL_STORAGE_KEY_LOGS = "koma_watch_logs_v1";
+const LOCAL_STORAGE_KEY_EPISODE_LOGS = "koma_episode_logs_v1";
+const LOCAL_STORAGE_KEY_COMMENTS = "aniviews_review_comments_v1";
+const LOCAL_STORAGE_KEY_LISTS = "koma_custom_lists_v1";
+const LOCAL_STORAGE_KEY_PROFILE = "koma_user_profile_v1";
+const LOCAL_STORAGE_KEY_CACHE = "koma_anime_cache_v1";
+
+// Demo starter profile
+export const DEFAULT_USER: Profile = {
+  id: "00000000-0000-0000-0000-000000000001",
+  username: "akira_cinema",
+  avatar_url: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
+  bio: "Anime essayist & cinema archivist. Obsessed with 90s cel animation and modern cinematography.",
+  four_favorites: [16498, 9253, 2904, 1535], // Attack on Titan, Steins;Gate, Code Geass, Death Note
+  created_at: new Date(Date.now() - 90 * 86400000).toISOString(),
+};
+
+// Demo starter seed logs
+const INITIAL_DEMO_LOGS: WatchLog[] = [
+  {
+    id: "log-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000001",
+    anilist_id: 16498, // Attack on Titan
+    status: "completed",
+    episodes_watched: 25,
+    rating: 5.0,
+    liked: true,
+    rewatch: true,
+    review_text: "A masterclass in narrative tension and pacing. The visual direction in the Trost arc remains peak action anime storytelling.",
+    has_spoilers: false,
+    watched_date: "2026-05-14",
+    created_at: "2026-05-14T20:12:00Z",
+    anime: {
+      anilist_id: 16498,
+      title_en: "Attack on Titan",
+      title_romaji: "Shingeki no Kyojin",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+      format: "TV",
+      episodes: 25,
+      season_year: 2013,
+      genres: ["Action", "Drama", "Fantasy", "Mystery"],
+      cached_avg_rating: 4.8,
+    },
+    user: DEFAULT_USER,
+  },
+  {
+    id: "log-seed-2",
+    user_id: "00000000-0000-0000-0000-000000000001",
+    anilist_id: 9253, // Steins;Gate
+    status: "completed",
+    episodes_watched: 24,
+    rating: 5.0,
+    liked: true,
+    rewatch: false,
+    review_text: "The pacing shifts from cozy slice-of-life sci-fi into an unrelenting emotional thrill ride. Okabe's descent and perseverance are unforgettable.",
+    has_spoilers: false,
+    watched_date: "2026-05-20",
+    created_at: "2026-05-20T18:45:00Z",
+    anime: {
+      anilist_id: 9253,
+      title_en: "Steins;Gate",
+      title_romaji: "Steins;Gate",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkKxT.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9253-73nNfg8qXn2T.jpg",
+      format: "TV",
+      episodes: 24,
+      season_year: 2011,
+      genres: ["Drama", "Psychological", "Sci-Fi", "Thriller"],
+      cached_avg_rating: 4.9,
+    },
+    user: DEFAULT_USER,
+  },
+  {
+    id: "log-seed-3",
+    user_id: "00000000-0000-0000-0000-000000000002",
+    anilist_id: 21519, // Your Name.
+    status: "completed",
+    episodes_watched: 1,
+    rating: 4.5,
+    liked: true,
+    rewatch: true,
+    review_text: "Makoto Shinkai's pinnacle of celestial skies and romantic longing. RADWIMPS' score elevates every emotional climax.",
+    has_spoilers: false,
+    watched_date: "2026-05-25",
+    created_at: "2026-05-25T14:30:00Z",
+    anime: {
+      anilist_id: 21519,
+      title_en: "Your Name.",
+      title_romaji: "Kimi no Na wa.",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx21519-90AlqgKnrn6f.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/21519-74o2aWf21jF6.jpg",
+      format: "MOVIE",
+      episodes: 1,
+      season_year: 2016,
+      genres: ["Drama", "Romance", "Supernatural"],
+      cached_avg_rating: 4.6,
+    },
+    user: {
+      id: "00000000-0000-0000-0000-000000000002",
+      username: "celestial_sky",
+      avatar_url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80",
+      bio: "Crying over comets and lost memories.",
+    },
+  },
+  {
+    id: "log-seed-4",
+    user_id: "00000000-0000-0000-0000-000000000003",
+    anilist_id: 11061, // Hunter x Hunter (2011)
+    status: "watching",
+    episodes_watched: 131,
+    rating: 5.0,
+    liked: true,
+    rewatch: false,
+    review_text: "Chimera Ant arc has redefined how I evaluate shonen deconstruction. Meruem and Komugi's final gungi game is unmatched poetry.",
+    has_spoilers: true,
+    watched_date: "2026-05-28",
+    created_at: "2026-05-28T16:00:00Z",
+    anime: {
+      anilist_id: 11061,
+      title_en: "Hunter x Hunter (2011)",
+      title_romaji: "HUNTER×HUNTER (2011)",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx11061-n9CbtN9pTfZf.png",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/11061-fF3ZJg2XJ4c1.jpg",
+      format: "TV",
+      episodes: 148,
+      season_year: 2011,
+      genres: ["Action", "Adventure", "Fantasy"],
+      cached_avg_rating: 4.9,
+    },
+    user: {
+      id: "00000000-0000-0000-0000-000000000003",
+      username: "nen_scholar",
+      avatar_url: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80",
+      bio: "Transmuter by nature. Anime critic.",
+    },
+  },
+];
+
+// Initial demo seed episode logs
+const INITIAL_DEMO_EPISODE_LOGS: EpisodeLog[] = [
+  {
+    id: "ep-log-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000001",
+    anilist_id: 16498, // Attack on Titan
+    episode_number: 1,
+    rating: 5.0,
+    liked: true,
+    review_text: "The opening 10 minutes set the stakes for the entire decade of dark fantasy anime. Sawano's score during the breach is unforgettable.",
+    has_spoilers: false,
+    watched_date: "2026-05-10",
+    created_at: "2026-05-10T19:30:00Z",
+    episode_title: "To You, in 2000 Years: The Fall of Shiganshina, Part 1",
+    thumbnail: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+    anime: {
+      anilist_id: 16498,
+      title_en: "Attack on Titan",
+      title_romaji: "Shingeki no Kyojin",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+      format: "TV",
+      episodes: 25,
+      season_year: 2013,
+      genres: ["Action", "Drama", "Fantasy"],
+      cached_avg_rating: 4.8,
+    },
+    user: DEFAULT_USER,
+  },
+  {
+    id: "ep-log-seed-2",
+    user_id: "00000000-0000-0000-0000-000000000001",
+    anilist_id: 16498, // Attack on Titan
+    episode_number: 5,
+    rating: 4.5,
+    liked: true,
+    review_text: "Eren getting swallowed in episode 5 was the shock cut that proved nobody was safe.",
+    has_spoilers: true,
+    watched_date: "2026-05-12",
+    created_at: "2026-05-12T21:00:00Z",
+    episode_title: "First Battle: The Struggle for Trost, Part 1",
+    thumbnail: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+    anime: {
+      anilist_id: 16498,
+      title_en: "Attack on Titan",
+      title_romaji: "Shingeki no Kyojin",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+      format: "TV",
+      episodes: 25,
+      season_year: 2013,
+      genres: ["Action", "Drama", "Fantasy"],
+      cached_avg_rating: 4.8,
+    },
+    user: DEFAULT_USER,
+  },
+  {
+    id: "ep-log-seed-3",
+    user_id: "00000000-0000-0000-0000-000000000003",
+    anilist_id: 16498, // Attack on Titan
+    episode_number: 1,
+    rating: 5.0,
+    liked: true,
+    review_text: "Araki's direction in this pilot is breathless. The colossal titan silhouette peering over the 50m wall is ingrained in modern culture.",
+    has_spoilers: false,
+    watched_date: "2026-05-11",
+    created_at: "2026-05-11T14:15:00Z",
+    episode_title: "To You, in 2000 Years: The Fall of Shiganshina, Part 1",
+    thumbnail: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+    anime: {
+      anilist_id: 16498,
+      title_en: "Attack on Titan",
+      title_romaji: "Shingeki no Kyojin",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+      format: "TV",
+      episodes: 25,
+      season_year: 2013,
+      genres: ["Action", "Drama", "Fantasy"],
+      cached_avg_rating: 4.8,
+    },
+    user: {
+      id: "00000000-0000-0000-0000-000000000003",
+      username: "nen_scholar",
+      avatar_url: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80",
+      bio: "Transmuter by nature. Anime critic.",
+    },
+  },
+  {
+    id: "ep-log-seed-4",
+    user_id: "00000000-0000-0000-0000-000000000002",
+    anilist_id: 9253, // Steins;Gate
+    episode_number: 12,
+    rating: 5.0,
+    liked: true,
+    review_text: "Mayuri's pocket watch stopping... the psychological dread that hits at the end of episode 12 is absolute cinema.",
+    has_spoilers: true,
+    watched_date: "2026-05-18",
+    created_at: "2026-05-18T18:00:00Z",
+    episode_title: "Dogma in Event Horizon",
+    thumbnail: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9253-73nNfg8qXn2T.jpg",
+    anime: {
+      anilist_id: 9253,
+      title_en: "Steins;Gate",
+      title_romaji: "Steins;Gate",
+      cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkKxT.jpg",
+      banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9253-73nNfg8qXn2T.jpg",
+      format: "TV",
+      episodes: 24,
+      season_year: 2011,
+      genres: ["Sci-Fi", "Psychological"],
+      cached_avg_rating: 4.9,
+    },
+    user: {
+      id: "00000000-0000-0000-0000-000000000002",
+      username: "celestial_sky",
+      avatar_url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80",
+      bio: "Crying over comets and lost memories.",
+    },
+  },
+];
+
+const INITIAL_DEMO_LISTS: CustomList[] = [
+  {
+    id: "list-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000001",
+    title: "Existential Psychological Masterpieces",
+    description: "Anime that question morality, consciousness, human fragility, and the nature of reality.",
+    is_ranked: true,
+    created_at: "2026-04-10T12:00:00Z",
+    items_count: 4,
+    preview_covers: [
+      "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkKxT.jpg",
+      "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+      "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx2904-4b5p73K279U3.jpg",
+      "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1535-4rPXHsbgomHf.jpg",
+    ],
+    items: [
+      {
+        id: "item-1",
+        list_id: "list-seed-1",
+        anilist_id: 9253,
+        position: 1,
+        notes: "Flawless causal logic paired with intense character trauma.",
+        anime: {
+          anilist_id: 9253,
+          title_en: "Steins;Gate",
+          title_romaji: "Steins;Gate",
+          cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkKxT.jpg",
+          banner_url: null,
+          format: "TV",
+          episodes: 24,
+          season_year: 2011,
+          genres: ["Sci-Fi", "Psychological"],
+          cached_avg_rating: 4.9,
+        },
+      },
+      {
+        id: "item-2",
+        list_id: "list-seed-1",
+        anilist_id: 16498,
+        position: 2,
+        notes: "The relentless cycle of hatred portrayed with Shakespearean gravity.",
+        anime: {
+          anilist_id: 16498,
+          title_en: "Attack on Titan",
+          title_romaji: "Shingeki no Kyojin",
+          cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+          banner_url: null,
+          format: "TV",
+          episodes: 25,
+          season_year: 2013,
+          genres: ["Action", "Drama"],
+          cached_avg_rating: 4.8,
+        },
+      },
+    ],
+    user: DEFAULT_USER,
+  },
+];
+
+const INITIAL_DEMO_COMMENTS: ReviewComment[] = [
+  {
+    id: "comment-seed-1",
+    review_id: "log-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000002",
+    comment_text: "The ODM gear camera tracking sequences by WIT Studio in season 1 set a whole new bar for action animation.",
+    created_at: "2026-05-15T09:12:00Z",
+    user: {
+      id: "00000000-0000-0000-0000-000000000002",
+      username: "celestial_sky",
+      avatar_url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80",
+      bio: "Crying over comets and lost memories.",
+    },
+  },
+  {
+    id: "comment-seed-2",
+    review_id: "log-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000003",
+    comment_text: "Totally agree! Especially when the survey corps dashes through the narrow city alleys in Trost. Peak direction.",
+    created_at: "2026-05-15T11:45:00Z",
+    user: {
+      id: "00000000-0000-0000-0000-000000000003",
+      username: "nen_scholar",
+      avatar_url: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80",
+      bio: "Transmuter by nature. Anime critic.",
+    },
+  },
+  {
+    id: "comment-seed-3",
+    review_id: "ep-log-seed-1",
+    user_id: "00000000-0000-0000-0000-000000000002",
+    comment_text: "That bloodcurdling cliffhanger in the pilot hooked the entire world instantly.",
+    created_at: "2026-05-10T22:04:00Z",
+    user: {
+      id: "00000000-0000-0000-0000-000000000002",
+      username: "celestial_sky",
+      avatar_url: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&auto=format&fit=crop&q=80",
+      bio: "Crying over comets and lost memories.",
+    },
+  },
+];
+
+// In-browser local storage helpers
+function getStoredComments(): ReviewComment[] {
+  if (typeof window === "undefined") return INITIAL_DEMO_COMMENTS;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY_COMMENTS);
+    if (!raw) {
+      localStorage.setItem(LOCAL_STORAGE_KEY_COMMENTS, JSON.stringify(INITIAL_DEMO_COMMENTS));
+      return INITIAL_DEMO_COMMENTS;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return INITIAL_DEMO_COMMENTS;
+  }
+}
+
+function setStoredComments(comments: ReviewComment[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY_COMMENTS, JSON.stringify(comments));
+  } catch (e) {
+    console.error("Failed saving comments to localStorage:", e);
+  }
+}
+
+function getStoredLogs(): WatchLog[] {
+  if (typeof window === "undefined") return INITIAL_DEMO_LOGS;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY_LOGS);
+    if (!raw) {
+      localStorage.setItem(LOCAL_STORAGE_KEY_LOGS, JSON.stringify(INITIAL_DEMO_LOGS));
+      return INITIAL_DEMO_LOGS;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return INITIAL_DEMO_LOGS;
+  }
+}
+
+function setStoredLogs(logs: WatchLog[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY_LOGS, JSON.stringify(logs));
+  } catch (e) {
+    console.error("Failed saving logs to localStorage:", e);
+  }
+}
+
+function getStoredEpisodeLogs(): EpisodeLog[] {
+  if (typeof window === "undefined") return INITIAL_DEMO_EPISODE_LOGS;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY_EPISODE_LOGS);
+    if (!raw) {
+      localStorage.setItem(LOCAL_STORAGE_KEY_EPISODE_LOGS, JSON.stringify(INITIAL_DEMO_EPISODE_LOGS));
+      return INITIAL_DEMO_EPISODE_LOGS;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return INITIAL_DEMO_EPISODE_LOGS;
+  }
+}
+
+function setStoredEpisodeLogs(logs: EpisodeLog[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY_EPISODE_LOGS, JSON.stringify(logs));
+  } catch (e) {
+    console.error("Failed saving episode logs to localStorage:", e);
+  }
+}
+
+function getStoredLists(): CustomList[] {
+  if (typeof window === "undefined") return INITIAL_DEMO_LISTS;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY_LISTS);
+    if (!raw) {
+      localStorage.setItem(LOCAL_STORAGE_KEY_LISTS, JSON.stringify(INITIAL_DEMO_LISTS));
+      return INITIAL_DEMO_LISTS;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return INITIAL_DEMO_LISTS;
+  }
+}
+
+function setStoredLists(lists: CustomList[]) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY_LISTS, JSON.stringify(lists));
+  } catch (e) {
+    console.error("Failed saving lists to localStorage:", e);
+  }
+}
+
+export function getStoredProfile(): Profile {
+  if (typeof window === "undefined") return DEFAULT_USER;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY_PROFILE);
+    if (!raw) {
+      localStorage.setItem(LOCAL_STORAGE_KEY_PROFILE, JSON.stringify(DEFAULT_USER));
+      return DEFAULT_USER;
+    }
+    return JSON.parse(raw);
+  } catch {
+    return DEFAULT_USER;
+  }
+}
+
+export function setStoredProfile(profile: Profile) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(LOCAL_STORAGE_KEY_PROFILE, JSON.stringify(profile));
+  } catch (e) {
+    console.error("Failed saving profile to localStorage:", e);
+  }
+}
+
+// ------------------------------------------------------------------------------
+// Core API Methods (Supabase + Local fallback)
+// ------------------------------------------------------------------------------
+
+export async function getCurrentUser(): Promise<Profile> {
+  const supabase = createClient();
+  if (supabase) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (profile) return profile as Profile;
+    }
+  }
+  return getStoredProfile();
+}
+
+export async function getWatchLogs(filter?: {
+  userId?: string;
+  anilistId?: number;
+  status?: WatchStatus;
+}): Promise<WatchLog[]> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("watch_logs")
+        .select(`
+          *,
+          user:profiles(id, username, avatar_url, bio),
+          anime:anime_cache(*)
+        `)
+        .order("watched_date", { ascending: false });
+
+      if (filter?.userId) query = query.eq("user_id", filter.userId);
+      if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
+      if (filter?.status) query = query.eq("status", filter.status);
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data as WatchLog[];
+      }
+    } catch (err) {
+      console.warn("Supabase query fallback to local logs:", err);
+    }
+  }
+
+  // Fallback to local storage
+  let logs = getStoredLogs();
+  if (filter?.userId) logs = logs.filter((l) => l.user_id === filter.userId);
+  if (filter?.anilistId) logs = logs.filter((l) => l.anilist_id === filter.anilistId);
+  if (filter?.status) logs = logs.filter((l) => l.status === filter.status);
+
+  return logs.sort((a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime());
+}
+
+export async function getRecentSocialFeed(limit = 20): Promise<WatchLog[]> {
+  const logs = await getWatchLogs();
+  return logs.slice(0, limit);
+}
+
+export async function getAnimeUserLog(anilistId: number, userId?: string): Promise<WatchLog | null> {
+  const currentUser = await getCurrentUser();
+  const targetUserId = userId || currentUser.id;
+  const logs = await getWatchLogs({ anilistId, userId: targetUserId });
+  return logs[0] || null;
+}
+
+export async function upsertWatchLog(
+  logInput: {
+    id?: string;
+    anilist_id: number;
+    status: WatchStatus;
+    episodes_watched: number;
+    rating: number | null;
+    liked: boolean;
+    rewatch: boolean;
+    review_text?: string | null;
+    has_spoilers?: boolean;
+    watched_date?: string;
+  },
+  animeMedia?: AniListAnime
+): Promise<WatchLog> {
+  const currentUser = await getCurrentUser();
+  const now = new Date().toISOString();
+  const watchedDate = logInput.watched_date || new Date().toISOString().split("T")[0];
+
+  const animeCacheData: AnimeCache = {
+    anilist_id: logInput.anilist_id,
+    title_en: animeMedia?.title?.english || null,
+    title_romaji: animeMedia?.title?.romaji || "Anime",
+    cover_url: animeMedia?.coverImage?.large || null,
+    banner_url: animeMedia?.bannerImage || null,
+    format: animeMedia?.format || "TV",
+    episodes: animeMedia?.episodes || null,
+    season_year: animeMedia?.seasonYear || null,
+    genres: animeMedia?.genres || [],
+    cached_avg_rating: animeMedia?.averageScore ? animeMedia.averageScore / 20 : null,
+  };
+
+  const newLog: WatchLog = {
+    id: logInput.id || `log-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    user_id: currentUser.id,
+    anilist_id: logInput.anilist_id,
+    status: logInput.status,
+    episodes_watched: logInput.episodes_watched,
+    rating: logInput.rating,
+    liked: logInput.liked,
+    rewatch: logInput.rewatch,
+    review_text: logInput.review_text?.trim() || null,
+    has_spoilers: !!logInput.has_spoilers,
+    watched_date: watchedDate,
+    created_at: now,
+    anime: animeCacheData,
+    user: currentUser,
+  };
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("anime_cache").upsert({
+        anilist_id: animeCacheData.anilist_id,
+        title_en: animeCacheData.title_en,
+        title_romaji: animeCacheData.title_romaji,
+        cover_url: animeCacheData.cover_url,
+        banner_url: animeCacheData.banner_url,
+        format: animeCacheData.format,
+        episodes: animeCacheData.episodes,
+        season_year: animeCacheData.season_year,
+        genres: animeCacheData.genres,
+        cached_avg_rating: animeCacheData.cached_avg_rating,
+        updated_at: now,
+      });
+
+      const { data: dbLog, error } = await supabase
+        .from("watch_logs")
+        .upsert({
+          id: logInput.id,
+          user_id: currentUser.id,
+          anilist_id: logInput.anilist_id,
+          status: logInput.status,
+          episodes_watched: logInput.episodes_watched,
+          rating: logInput.rating,
+          liked: logInput.liked,
+          rewatch: logInput.rewatch,
+          review_text: logInput.review_text?.trim() || null,
+          has_spoilers: !!logInput.has_spoilers,
+          watched_date: watchedDate,
+        })
+        .select()
+        .single();
+
+      if (!error && dbLog) {
+        newLog.id = dbLog.id;
+      }
+    } catch (e) {
+      console.warn("Supabase upsert failed, saving locally:", e);
+    }
+  }
+
+  // Update local storage
+  const currentLogs = getStoredLogs();
+  const existingIndex = currentLogs.findIndex(
+    (l) => l.anilist_id === logInput.anilist_id && l.user_id === currentUser.id
+  );
+
+  if (existingIndex >= 0) {
+    currentLogs[existingIndex] = { ...currentLogs[existingIndex], ...newLog };
+  } else {
+    currentLogs.unshift(newLog);
+  }
+  setStoredLogs(currentLogs);
+
+  return newLog;
+}
+
+export async function deleteWatchLog(logId: string): Promise<boolean> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("watch_logs").delete().eq("id", logId);
+    } catch (e) {
+      console.warn("Supabase delete log failed:", e);
+    }
+  }
+
+  const logs = getStoredLogs().filter((l) => l.id !== logId);
+  setStoredLogs(logs);
+  return true;
+}
+
+// ------------------------------------------------------------------------------
+// Episode-by-Episode Logging & Micro-Reviews
+// ------------------------------------------------------------------------------
+
+export async function getEpisodeLogs(filter?: {
+  anilistId?: number;
+  episodeNumber?: number;
+  userId?: string;
+}): Promise<EpisodeLog[]> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      let query = supabase
+        .from("episode_logs")
+        .select(`
+          *,
+          user:profiles(id, username, avatar_url, bio),
+          anime:anime_cache(*)
+        `)
+        .order("watched_date", { ascending: false });
+
+      if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
+      if (filter?.episodeNumber) query = query.eq("episode_number", filter.episodeNumber);
+      if (filter?.userId) query = query.eq("user_id", filter.userId);
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data as EpisodeLog[];
+      }
+    } catch (err) {
+      console.warn("Supabase getEpisodeLogs fallback to local:", err);
+    }
+  }
+
+  let logs = getStoredEpisodeLogs();
+  if (filter?.anilistId) logs = logs.filter((l) => l.anilist_id === filter.anilistId);
+  if (filter?.episodeNumber) logs = logs.filter((l) => l.episode_number === filter.episodeNumber);
+  if (filter?.userId) logs = logs.filter((l) => l.user_id === filter.userId);
+
+  return logs.sort((a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime());
+}
+
+export async function getUserEpisodeLog(
+  anilistId: number,
+  episodeNumber: number,
+  userId?: string
+): Promise<EpisodeLog | null> {
+  const currentUser = await getCurrentUser();
+  const targetUserId = userId || currentUser.id;
+  const logs = await getEpisodeLogs({ anilistId, episodeNumber, userId: targetUserId });
+  return logs[0] || null;
+}
+
+export async function getEpisodeCommunityStats(
+  anilistId: number,
+  episodeNumber: number
+): Promise<{
+  distribution: Array<{ rating: number; count: number; percentage: number }>;
+  totalRatings: number;
+  averageRating: number | null;
+}> {
+  const logs = await getEpisodeLogs({ anilistId, episodeNumber });
+  const counts: Record<number, number> = {
+    0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
+    3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
+  };
+
+  let sum = 0;
+  let totalWithRating = 0;
+
+  for (const log of logs) {
+    if (log.rating && counts[log.rating] !== undefined) {
+      counts[log.rating] += 1;
+      sum += log.rating;
+      totalWithRating += 1;
+    }
+  }
+
+  const ratingsOrder = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
+  const maxCount = Math.max(...Object.values(counts), 1);
+
+  const distribution = ratingsOrder.map((r) => ({
+    rating: r,
+    count: counts[r],
+    percentage: Math.round((counts[r] / maxCount) * 100),
+  }));
+
+  return {
+    distribution,
+    totalRatings: totalWithRating,
+    averageRating: totalWithRating > 0 ? Number((sum / totalWithRating).toFixed(1)) : null,
+  };
+}
+
+export async function getAllEpisodesCommunityStats(anilistId: number): Promise<
+  Record<number, { averageRating: number | null; totalRatings: number }>
+> {
+  const logs = await getEpisodeLogs({ anilistId });
+  const map: Record<number, { sum: number; count: number }> = {};
+
+  for (const log of logs) {
+    if (!map[log.episode_number]) {
+      map[log.episode_number] = { sum: 0, count: 0 };
+    }
+    if (log.rating) {
+      map[log.episode_number].sum += log.rating;
+      map[log.episode_number].count += 1;
+    }
+  }
+
+  const result: Record<number, { averageRating: number | null; totalRatings: number }> = {};
+  for (const ep in map) {
+    const item = map[ep];
+    result[Number(ep)] = {
+      averageRating: item.count > 0 ? Number((item.sum / item.count).toFixed(1)) : null,
+      totalRatings: item.count,
+    };
+  }
+
+  return result;
+}
+
+export async function upsertEpisodeLog(
+  logInput: {
+    id?: string;
+    anilist_id: number;
+    episode_number: number;
+    rating: number | null;
+    liked: boolean;
+    review_text?: string | null;
+    has_spoilers?: boolean;
+    watched_date?: string;
+  },
+  animeMedia?: AniListAnime,
+  episodeTitle?: string,
+  thumbnail?: string
+): Promise<EpisodeLog> {
+  const currentUser = await getCurrentUser();
+  const now = new Date().toISOString();
+  const watchedDate = logInput.watched_date || new Date().toISOString().split("T")[0];
+
+  const animeCacheData: AnimeCache = {
+    anilist_id: logInput.anilist_id,
+    title_en: animeMedia?.title?.english || null,
+    title_romaji: animeMedia?.title?.romaji || "Anime",
+    cover_url: animeMedia?.coverImage?.large || null,
+    banner_url: animeMedia?.bannerImage || null,
+    format: animeMedia?.format || "TV",
+    episodes: animeMedia?.episodes || null,
+    season_year: animeMedia?.seasonYear || null,
+    genres: animeMedia?.genres || [],
+    cached_avg_rating: animeMedia?.averageScore ? animeMedia.averageScore / 20 : null,
+  };
+
+  const newEpLog: EpisodeLog = {
+    id: logInput.id || `ep-log-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    user_id: currentUser.id,
+    anilist_id: logInput.anilist_id,
+    episode_number: logInput.episode_number,
+    rating: logInput.rating,
+    liked: logInput.liked,
+    review_text: logInput.review_text?.trim() || null,
+    has_spoilers: !!logInput.has_spoilers,
+    watched_date: watchedDate,
+    created_at: now,
+    episode_title: episodeTitle || `Episode ${logInput.episode_number}`,
+    thumbnail: thumbnail || null,
+    anime: animeCacheData,
+    user: currentUser,
+  };
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      const { data: dbLog, error } = await supabase
+        .from("episode_logs")
+        .upsert(
+          {
+            id: logInput.id,
+            user_id: currentUser.id,
+            anilist_id: logInput.anilist_id,
+            episode_number: logInput.episode_number,
+            rating: logInput.rating,
+            liked: logInput.liked,
+            review_text: logInput.review_text?.trim() || null,
+            has_spoilers: !!logInput.has_spoilers,
+            watched_date: watchedDate,
+          },
+          { onConflict: "user_id,anilist_id,episode_number" }
+        )
+        .select()
+        .single();
+
+      if (!error && dbLog) {
+        newEpLog.id = dbLog.id;
+      }
+    } catch (e) {
+      console.warn("Supabase upsert episode log failed, local fallback:", e);
+    }
+  }
+
+  // Save to local storage
+  const currentEpLogs = getStoredEpisodeLogs();
+  const existingIndex = currentEpLogs.findIndex(
+    (l) =>
+      l.anilist_id === logInput.anilist_id &&
+      l.episode_number === logInput.episode_number &&
+      l.user_id === currentUser.id
+  );
+
+  if (existingIndex >= 0) {
+    currentEpLogs[existingIndex] = { ...currentEpLogs[existingIndex], ...newEpLog };
+  } else {
+    currentEpLogs.unshift(newEpLog);
+  }
+  setStoredEpisodeLogs(currentEpLogs);
+
+  // AUTOMATIC SYNC WITH SERIES WATCH_LOGS:
+  // "Saving an episode log should also automatically update episodes_watched in the user's watch_logs row for that series if episode_number is higher than their current count."
+  try {
+    const existingSeriesLog = await getAnimeUserLog(logInput.anilist_id, currentUser.id);
+    const totalEpisodes = animeMedia?.episodes || 0;
+    const isNowCompleted = totalEpisodes > 0 && logInput.episode_number >= totalEpisodes;
+
+    if (!existingSeriesLog) {
+      // Create initial series log
+      await upsertWatchLog(
+        {
+          anilist_id: logInput.anilist_id,
+          status: isNowCompleted ? "completed" : "watching",
+          episodes_watched: logInput.episode_number,
+          rating: null,
+          liked: false,
+          rewatch: false,
+          watched_date: watchedDate,
+        },
+        animeMedia
+      );
+    } else if (existingSeriesLog.episodes_watched < logInput.episode_number) {
+      // Update episodes_watched
+      await upsertWatchLog(
+        {
+          id: existingSeriesLog.id,
+          anilist_id: logInput.anilist_id,
+          status: isNowCompleted
+            ? "completed"
+            : existingSeriesLog.status === "plan_to_watch"
+            ? "watching"
+            : existingSeriesLog.status,
+          episodes_watched: logInput.episode_number,
+          rating: existingSeriesLog.rating,
+          liked: existingSeriesLog.liked,
+          rewatch: existingSeriesLog.rewatch,
+          review_text: existingSeriesLog.review_text,
+          has_spoilers: existingSeriesLog.has_spoilers,
+          watched_date: watchedDate,
+        },
+        animeMedia
+      );
+    }
+  } catch (err) {
+    console.warn("Failed auto-syncing episode progress to watch_logs:", err);
+  }
+
+  return newEpLog;
+}
+
+export async function deleteEpisodeLog(logId: string): Promise<boolean> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("episode_logs").delete().eq("id", logId);
+    } catch (e) {
+      console.warn("Supabase delete episode log error:", e);
+    }
+  }
+
+  const logs = getStoredEpisodeLogs().filter((l) => l.id !== logId);
+  setStoredEpisodeLogs(logs);
+  return true;
+}
+
+// ------------------------------------------------------------------------------
+// Unified Activity Feed Item (Series Logs + Episode Logs)
+// ------------------------------------------------------------------------------
+
+export interface UnifiedActivityItem {
+  id: string;
+  type: "series" | "episode";
+  user: Profile | null;
+  anime: AnimeCache | null;
+  anilist_id: number;
+  rating: number | null;
+  liked: boolean;
+  review_text: string | null;
+  has_spoilers: boolean;
+  watched_date: string;
+  created_at: string;
+  // Specific to series
+  status?: WatchStatus;
+  episodes_watched?: number;
+  rewatch?: boolean;
+  // Specific to episode
+  episode_number?: number;
+  episode_title?: string | null;
+  thumbnail?: string | null;
+}
+
+// Built-in cache dictionary for known anime to prevent missing images in feed
+export const KNOWN_ANIME_MAP: Record<number, AnimeCache> = {
+  16498: {
+    anilist_id: 16498,
+    title_en: "Attack on Titan",
+    title_romaji: "Shingeki no Kyojin",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx16498-73IhOXpJZiMF.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFfEkQXulz.jpg",
+    format: "TV",
+    episodes: 25,
+    season_year: 2013,
+    genres: ["Action", "Drama", "Fantasy"],
+    cached_avg_rating: 4.8,
+  },
+  9253: {
+    anilist_id: 9253,
+    title_en: "Steins;Gate",
+    title_romaji: "Steins;Gate",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx9253-7pdcVzQSkKxT.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/9253-73nNfg8qXn2T.jpg",
+    format: "TV",
+    episodes: 24,
+    season_year: 2011,
+    genres: ["Drama", "Psychological", "Sci-Fi", "Thriller"],
+    cached_avg_rating: 4.9,
+  },
+  21519: {
+    anilist_id: 21519,
+    title_en: "Your Name.",
+    title_romaji: "Kimi no Na wa.",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx21519-90AlqgKnrn6f.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/21519-74o2aWf21jF6.jpg",
+    format: "MOVIE",
+    episodes: 1,
+    season_year: 2016,
+    genres: ["Drama", "Romance", "Supernatural"],
+    cached_avg_rating: 4.6,
+  },
+  11061: {
+    anilist_id: 11061,
+    title_en: "Hunter x Hunter (2011)",
+    title_romaji: "HUNTER×HUNTER (2011)",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx11061-n9CbtN9pTfZf.png",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/11061-fF3ZJg2XJ4c1.jpg",
+    format: "TV",
+    episodes: 148,
+    season_year: 2011,
+    genres: ["Action", "Adventure", "Fantasy"],
+    cached_avg_rating: 4.9,
+  },
+  2904: {
+    anilist_id: 2904,
+    title_en: "Code Geass: Lelouch of the Rebellion",
+    title_romaji: "Code Geass: Hangyaku no Lelouch",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx2904-4b5p73K279U3.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/2904-a9Y4aBf4K4Q3.jpg",
+    format: "TV",
+    episodes: 25,
+    season_year: 2006,
+    genres: ["Action", "Drama", "Mecha", "Sci-Fi"],
+    cached_avg_rating: 4.7,
+  },
+  1535: {
+    anilist_id: 1535,
+    title_en: "Death Note",
+    title_romaji: "DEATH NOTE",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx1535-4rPXHsbgomHf.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/1535-xwhmbfzJzGgS.jpg",
+    format: "TV",
+    episodes: 37,
+    season_year: 2006,
+    genres: ["Mystery", "Psychological", "Supernatural", "Thriller"],
+    cached_avg_rating: 4.7,
+  },
+  154587: {
+    anilist_id: 154587,
+    title_en: "Frieren: Beyond Journey's End",
+    title_romaji: "Sousou no Frieren",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-n2bcsBxqdcEl.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/154587-ivXNJr3APk6z.jpg",
+    format: "TV",
+    episodes: 28,
+    season_year: 2023,
+    genres: ["Adventure", "Drama", "Fantasy"],
+    cached_avg_rating: 4.9,
+  },
+  113415: {
+    anilist_id: 113415,
+    title_en: "Jujutsu Kaisen",
+    title_romaji: "Jujutsu Kaisen",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx113415-bbBWj4pEFseh.jpg",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/113415-jQGo78V04yec.jpg",
+    format: "TV",
+    episodes: 24,
+    season_year: 2020,
+    genres: ["Action", "Fantasy", "Supernatural"],
+    cached_avg_rating: 4.7,
+  },
+  127230: {
+    anilist_id: 127230,
+    title_en: "Chainsaw Man",
+    title_romaji: "Chainsaw Man",
+    cover_url: "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx127230-FloCoGoZOAOH.png",
+    banner_url: "https://s4.anilist.co/file/anilistcdn/media/anime/banner/127230-floC1248g2.jpg",
+    format: "TV",
+    episodes: 12,
+    season_year: 2022,
+    genres: ["Action", "Supernatural"],
+    cached_avg_rating: 4.7,
+  },
+};
+
+export async function getUnifiedActivityFeed(limit = 25): Promise<UnifiedActivityItem[]> {
+  const [seriesLogs, episodeLogs] = await Promise.all([
+    getWatchLogs(),
+    getEpisodeLogs(),
+  ]);
+
+  const items: UnifiedActivityItem[] = [
+    ...seriesLogs.map((log) => ({
+      id: log.id,
+      type: "series" as const,
+      user: log.user || null,
+      anime: log.anime || null,
+      anilist_id: log.anilist_id,
+      rating: log.rating,
+      liked: log.liked,
+      review_text: log.review_text,
+      has_spoilers: log.has_spoilers,
+      watched_date: log.watched_date,
+      created_at: log.created_at,
+      status: log.status,
+      episodes_watched: log.episodes_watched,
+      rewatch: log.rewatch,
+    })),
+    ...episodeLogs.map((ep) => ({
+      id: ep.id,
+      type: "episode" as const,
+      user: ep.user || null,
+      anime: ep.anime || null,
+      anilist_id: ep.anilist_id,
+      rating: ep.rating,
+      liked: ep.liked,
+      review_text: ep.review_text,
+      has_spoilers: ep.has_spoilers,
+      watched_date: ep.watched_date,
+      created_at: ep.created_at,
+      episode_number: ep.episode_number,
+      episode_title: ep.episode_title,
+      thumbnail: ep.thumbnail,
+    })),
+  ];
+
+  // Hydrate missing anime or cover_url
+  for (const item of items) {
+    if (!item.anime || !item.anime.cover_url) {
+      const known = KNOWN_ANIME_MAP[item.anilist_id];
+      if (known) {
+        item.anime = { ...(item.anime || {}), ...known } as AnimeCache;
+      }
+    }
+  }
+
+  return items
+    .sort((a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime())
+    .slice(0, limit);
+}
+
+export async function getUserUnifiedDiary(userId: string): Promise<UnifiedActivityItem[]> {
+  const [seriesLogs, episodeLogs] = await Promise.all([
+    getWatchLogs({ userId }),
+    getEpisodeLogs({ userId }),
+  ]);
+
+  const items: UnifiedActivityItem[] = [
+    ...seriesLogs.map((log) => ({
+      id: log.id,
+      type: "series" as const,
+      user: log.user || null,
+      anime: log.anime || null,
+      anilist_id: log.anilist_id,
+      rating: log.rating,
+      liked: log.liked,
+      review_text: log.review_text,
+      has_spoilers: log.has_spoilers,
+      watched_date: log.watched_date,
+      created_at: log.created_at,
+      status: log.status,
+      episodes_watched: log.episodes_watched,
+      rewatch: log.rewatch,
+    })),
+    ...episodeLogs.map((ep) => ({
+      id: ep.id,
+      type: "episode" as const,
+      user: ep.user || null,
+      anime: ep.anime || null,
+      anilist_id: ep.anilist_id,
+      rating: ep.rating,
+      liked: ep.liked,
+      review_text: ep.review_text,
+      has_spoilers: ep.has_spoilers,
+      watched_date: ep.watched_date,
+      created_at: ep.created_at,
+      episode_number: ep.episode_number,
+      episode_title: ep.episode_title,
+      thumbnail: ep.thumbnail,
+    })),
+  ];
+
+  // Hydrate missing anime or cover_url
+  for (const item of items) {
+    if (!item.anime || !item.anime.cover_url) {
+      const known = KNOWN_ANIME_MAP[item.anilist_id];
+      if (known) {
+        item.anime = { ...(item.anime || {}), ...known } as AnimeCache;
+      }
+    }
+  }
+
+  return items.sort(
+    (a, b) => new Date(b.watched_date).getTime() - new Date(a.watched_date).getTime()
+  );
+}
+
+export async function isUsernameAvailable(username: string, currentUserId: string): Promise<boolean> {
+  const clean = username.trim().toLowerCase();
+  if (!clean) return false;
+
+  const reservedUsers = [
+    { id: "00000000-0000-0000-0000-000000000001", username: "akira_cinema" },
+    { id: "00000000-0000-0000-0000-000000000002", username: "celestial_sky" },
+    { id: "00000000-0000-0000-0000-000000000003", username: "nen_scholar" },
+  ];
+
+  for (const ru of reservedUsers) {
+    if (ru.id !== currentUserId && ru.username.toLowerCase() === clean) {
+      return false;
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    try {
+      const raw = localStorage.getItem("aniviews_all_profiles");
+      if (raw) {
+        const list = JSON.parse(raw) as Profile[];
+        for (const p of list) {
+          if (p.id !== currentUserId && p.username?.toLowerCase() === clean) {
+            return false;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, username")
+        .ilike("username", clean);
+      if (!error && data && data.length > 0) {
+        const taken = data.some((p) => p.id !== currentUserId);
+        if (taken) return false;
+      }
+    } catch (e) {
+      console.warn("Supabase username check:", e);
+    }
+  }
+
+  return true;
+}
+
+export async function updateProfile(updates: Partial<Profile>): Promise<Profile> {
+  const current = await getCurrentUser();
+
+  if (updates.username && updates.username.trim().toLowerCase() !== current.username.toLowerCase()) {
+    const available = await isUsernameAvailable(updates.username, current.id);
+    if (!available) {
+      throw new Error(`Username @${updates.username} is already taken by another archivist.`);
+    }
+  }
+
+  const updated: Profile = {
+    ...current,
+    ...updates,
+    username: updates.username ? updates.username.trim().toLowerCase() : current.username,
+  };
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("profiles").upsert(updated);
+    } catch (e) {
+      console.warn("Supabase update profile failed:", e);
+    }
+  }
+
+  setStoredProfile(updated);
+
+  // Sync updated profile to logs, comments, and registry
+  if (typeof window !== "undefined") {
+    try {
+      const currentLogs = getStoredLogs();
+      let logsChanged = false;
+      for (const log of currentLogs) {
+        if (log.user_id === current.id) {
+          log.user = updated;
+          logsChanged = true;
+        }
+      }
+      if (logsChanged) setStoredLogs(currentLogs);
+
+      const currentEpLogs = getStoredEpisodeLogs();
+      let epChanged = false;
+      for (const ep of currentEpLogs) {
+        if (ep.user_id === current.id) {
+          ep.user = updated;
+          epChanged = true;
+        }
+      }
+      if (epChanged) setStoredEpisodeLogs(currentEpLogs);
+
+      const currentComments = getStoredComments();
+      let commentsChanged = false;
+      for (const c of currentComments) {
+        if (c.user_id === current.id) {
+          c.user = updated;
+          commentsChanged = true;
+        }
+      }
+      if (commentsChanged) setStoredComments(currentComments);
+
+      const allProfilesRaw = localStorage.getItem("aniviews_all_profiles");
+      let allProfiles: Profile[] = allProfilesRaw ? JSON.parse(allProfilesRaw) : [];
+      const idx = allProfiles.findIndex((p) => p.id === current.id);
+      if (idx >= 0) {
+        allProfiles[idx] = updated;
+      } else {
+        allProfiles.push(updated);
+      }
+      localStorage.setItem("aniviews_all_profiles", JSON.stringify(allProfiles));
+    } catch (err) {
+      console.warn("Failed syncing profile updates to related items:", err);
+    }
+  }
+
+  return updated;
+}
+
+export async function getLists(userId?: string): Promise<CustomList[]> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      let query = supabase.from("lists").select(`
+        *,
+        user:profiles(id, username, avatar_url),
+        items:list_items(
+          *,
+          anime:anime_cache(*)
+        )
+      `).order("created_at", { ascending: false });
+
+      if (userId) query = query.eq("user_id", userId);
+
+      const { data, error } = await query;
+      if (!error && data && data.length > 0) {
+        return data as CustomList[];
+      }
+    } catch (err) {
+      console.warn("Supabase getLists fallback:", err);
+    }
+  }
+
+  let lists = getStoredLists();
+  if (userId) {
+    lists = lists.filter((l) => l.user_id === userId);
+  }
+  return lists;
+}
+
+export async function getListById(listId: string): Promise<CustomList | null> {
+  const lists = await getLists();
+  return lists.find((l) => l.id === listId) || null;
+}
+
+export async function saveList(listData: {
+  id?: string;
+  title: string;
+  description: string;
+  is_ranked: boolean;
+  items: Array<{
+    anilist_id: number;
+    position: number;
+    notes?: string;
+    anime?: AnimeCache | null;
+  }>;
+}): Promise<CustomList> {
+  const currentUser = await getCurrentUser();
+  const listId = listData.id || `list-${Date.now()}`;
+  const now = new Date().toISOString();
+
+  const previewCovers = listData.items
+    .slice(0, 5)
+    .map((item) => item.anime?.cover_url)
+    .filter(Boolean) as string[];
+
+  const newList: CustomList = {
+    id: listId,
+    user_id: currentUser.id,
+    title: listData.title,
+    description: listData.description,
+    is_ranked: listData.is_ranked,
+    created_at: now,
+    items_count: listData.items.length,
+    preview_covers: previewCovers,
+    items: listData.items.map((item, index) => ({
+      id: `item-${listId}-${index}`,
+      list_id: listId,
+      anilist_id: item.anilist_id,
+      position: item.position ?? index + 1,
+      notes: item.notes || "",
+      anime: item.anime || null,
+    })),
+    user: currentUser,
+  };
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("lists").upsert({
+        id: newList.id,
+        user_id: currentUser.id,
+        title: newList.title,
+        description: newList.description,
+        is_ranked: newList.is_ranked,
+      });
+
+      await supabase.from("list_items").delete().eq("list_id", newList.id);
+      if (newList.items && newList.items.length > 0) {
+        await supabase.from("list_items").insert(
+          newList.items.map((item) => ({
+            list_id: newList.id,
+            anilist_id: item.anilist_id,
+            position: item.position,
+            notes: item.notes,
+          }))
+        );
+      }
+    } catch (e) {
+      console.warn("Supabase save list error, local fallback:", e);
+    }
+  }
+
+  const storedLists = getStoredLists();
+  const existingIdx = storedLists.findIndex((l) => l.id === listId);
+  if (existingIdx >= 0) {
+    storedLists[existingIdx] = newList;
+  } else {
+    storedLists.unshift(newList);
+  }
+  setStoredLists(storedLists);
+
+  return newList;
+}
+
+export async function deleteList(listId: string): Promise<boolean> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("lists").delete().eq("id", listId);
+    } catch (e) {
+      console.warn("Supabase delete list error:", e);
+    }
+  }
+
+  const storedLists = getStoredLists().filter((l) => l.id !== listId);
+  setStoredLists(storedLists);
+  return true;
+}
+
+// Compute 10-bar rating histogram (0.5 to 5.0 in 0.5 increments)
+export async function getCommunityRatingDistribution(anilistId: number): Promise<{
+  distribution: Array<{ rating: number; count: number; percentage: number }>;
+  totalRatings: number;
+  averageRating: number | null;
+}> {
+  const logs = await getWatchLogs({ anilistId });
+  const counts: Record<number, number> = {
+    0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
+    3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
+  };
+
+  let sum = 0;
+  let totalWithRating = 0;
+
+  for (const log of logs) {
+    if (log.rating && counts[log.rating] !== undefined) {
+      counts[log.rating] += 1;
+      sum += log.rating;
+      totalWithRating += 1;
+    }
+  }
+
+  const ratingsOrder = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
+  const maxCount = Math.max(...Object.values(counts), 1);
+
+  const distribution = ratingsOrder.map((r) => ({
+    rating: r,
+    count: counts[r],
+    percentage: Math.round((counts[r] / maxCount) * 100),
+  }));
+
+  return {
+    distribution,
+    totalRatings: totalWithRating,
+    averageRating: totalWithRating > 0 ? Number((sum / totalWithRating).toFixed(1)) : null,
+  };
+}
+
+export async function getUserStats(userId: string): Promise<{
+  totalAnime: number;
+  episodesWatched: number;
+  listsCount: number;
+  ratingDistribution: Array<{ rating: number; count: number }>;
+}> {
+  const logs = await getWatchLogs({ userId });
+  const lists = await getLists(userId);
+
+  let episodesWatched = 0;
+  const ratingCounts: Record<number, number> = {
+    0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
+    3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
+  };
+
+  for (const log of logs) {
+    episodesWatched += log.episodes_watched || 0;
+    if (log.rating && ratingCounts[log.rating] !== undefined) {
+      ratingCounts[log.rating] += 1;
+    }
+  }
+
+  const distribution = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0].map((r) => ({
+    rating: r,
+    count: ratingCounts[r],
+  }));
+
+  return {
+    totalAnime: logs.length,
+    episodesWatched,
+    listsCount: lists.length,
+    ratingDistribution: distribution,
+  };
+}
+
+// ------------------------------------------------------------------------------
+// Review Thread Comments (X / Twitter Style)
+// ------------------------------------------------------------------------------
+
+export async function getReviewComments(reviewId: string): Promise<ReviewComment[]> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("review_comments")
+        .select(`
+          *,
+          user:profiles(id, username, avatar_url, bio)
+        `)
+        .eq("review_id", reviewId)
+        .order("created_at", { ascending: true });
+
+      if (!error && data && data.length > 0) {
+        return data as ReviewComment[];
+      }
+    } catch (err) {
+      console.warn("Supabase getReviewComments fallback:", err);
+    }
+  }
+
+  const comments = getStoredComments();
+  return comments
+    .filter((c) => c.review_id === reviewId)
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+}
+
+export async function addReviewComment(
+  reviewId: string,
+  commentText: string
+): Promise<ReviewComment> {
+  const currentUser = await getCurrentUser();
+  const now = new Date().toISOString();
+  const newComment: ReviewComment = {
+    id: `comment-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    review_id: reviewId,
+    user_id: currentUser.id,
+    comment_text: commentText.trim(),
+    created_at: now,
+    user: currentUser,
+  };
+
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      const { data: dbComment, error } = await supabase
+        .from("review_comments")
+        .insert({
+          id: newComment.id,
+          review_id: reviewId,
+          user_id: currentUser.id,
+          comment_text: newComment.comment_text,
+          created_at: now,
+        })
+        .select()
+        .single();
+
+      if (!error && dbComment) {
+        newComment.id = dbComment.id;
+      }
+    } catch (e) {
+      console.warn("Supabase addReviewComment fallback:", e);
+    }
+  }
+
+  const allComments = getStoredComments();
+  allComments.push(newComment);
+  setStoredComments(allComments);
+
+  return newComment;
+}
+
+export async function deleteReviewComment(commentId: string): Promise<boolean> {
+  const supabase = createClient();
+  if (supabase) {
+    try {
+      await supabase.from("review_comments").delete().eq("id", commentId);
+    } catch (e) {
+      console.warn("Supabase delete comment failed:", e);
+    }
+  }
+
+  const comments = getStoredComments().filter((c) => c.id !== commentId);
+  setStoredComments(comments);
+  return true;
+}
+
