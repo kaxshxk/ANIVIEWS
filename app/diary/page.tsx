@@ -10,8 +10,11 @@ export default function DiaryRedirectPage() {
 
   useEffect(() => {
     getCurrentUser().then((user) => {
-      const username = user?.username || "akira_cinema";
-      router.replace(`/u/${encodeURIComponent(username)}?tab=diary`);
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+      router.replace(`/u/${encodeURIComponent(user.username)}?tab=diary`);
     });
   }, [router]);
 

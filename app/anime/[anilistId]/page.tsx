@@ -113,22 +113,55 @@ export default function AnimeDetailPage({
 
   const handleToggleWatchlist = async () => {
     if (!anime) return;
+    if (!currentUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
     setWatchlistLoading(true);
     try {
       if (isInWatchlist && userLog) {
-        await deleteWatchLog(userLog.id);
-        setUserLog(null);
+        const hasRatingOrReview =
+          userLog.rating !== null || Boolean(userLog.review_text?.trim());
+        if (hasRatingOrReview) {
+          const fallbackStatus =
+            anime.episodes && userLog.episodes_watched >= anime.episodes
+              ? "completed"
+              : userLog.episodes_watched > 0
+              ? "watching"
+              : "on_hold";
+          const updated = await upsertWatchLog(
+            {
+              id: userLog.id,
+              anilist_id: anilistId,
+              status: fallbackStatus,
+              episodes_watched: userLog.episodes_watched,
+              rating: userLog.rating,
+              liked: userLog.liked,
+              rewatch: userLog.rewatch,
+              review_text: userLog.review_text,
+              has_spoilers: userLog.has_spoilers,
+              watched_date: userLog.watched_date,
+            },
+            anime
+          );
+          setUserLog(updated);
+        } else {
+          await deleteWatchLog(userLog.id);
+          setUserLog(null);
+        }
       } else {
         const updated = await upsertWatchLog(
           {
             id: userLog?.id,
             anilist_id: anilistId,
             status: "plan_to_watch",
-            episodes_watched: userLog?.episodes_watched || 0,
-            rating: userLog?.rating || null,
-            liked: userLog?.liked || false,
-            rewatch: userLog?.rewatch || false,
-            watched_date: userLog?.watched_date || new Date().toISOString().split("T")[0],
+            episodes_watched: userLog?.episodes_watched ?? 0,
+            rating: userLog?.rating ?? null,
+            liked: userLog?.liked ?? false,
+            rewatch: userLog?.rewatch ?? false,
+            review_text: userLog?.review_text ?? null,
+            has_spoilers: userLog?.has_spoilers ?? false,
+            watched_date: userLog?.watched_date,
           },
           anime
         );
@@ -265,7 +298,9 @@ export default function AnimeDetailPage({
     ratingStats.averageRating ||
     (anime.averageScore ? Number((anime.averageScore / 20).toFixed(1)) : null);
 
-  const relations = anime.relations?.edges || [];
+  const relations = (anime.relations?.edges || []).filter(
+    (edge) => edge.node?.type === "ANIME"
+  );
   const nextAiringEp = (
     anime as { nextAiringEpisode?: { episode?: number | null } | null }
   ).nextAiringEpisode;
@@ -556,7 +591,12 @@ export default function AnimeDetailPage({
                 <div
                   className="text-xs sm:text-sm text-neutral-300 leading-relaxed space-y-3 text-justify [text-align-last:left]"
                   dangerouslySetInnerHTML={{
-                    __html: anime.description || "No synopsis available.",
+                    __html: (anime.description || "No synopsis available.")
+                      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
+                      .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, "")
+                      .replace(/\son\w+="[^"]*"/gi, "")
+                      .replace(/\son\w+='[^']*'/gi, "")
+                      .replace(/javascript:/gi, ""),
                   }}
                 />
               </div>

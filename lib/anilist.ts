@@ -257,6 +257,50 @@ export async function getAnimeByIds(ids: number[]): Promise<AniListAnime[]> {
   }
 }
 
+export async function getAnimeByMalIds(malIds: number[]): Promise<Record<number, AniListAnime>> {
+  const uniqueIds = Array.from(new Set(malIds.filter((id) => id > 0)));
+  const result: Record<number, AniListAnime> = {};
+  if (uniqueIds.length === 0) return result;
+
+  const BATCH_SIZE = 25;
+  for (let i = 0; i < uniqueIds.length; i += BATCH_SIZE) {
+    const batch = uniqueIds.slice(i, i + BATCH_SIZE);
+    const fields = batch
+      .map(
+        (malId, idx) => `
+        m${idx}: Media(idMal: ${malId}, type: ANIME) {
+          id
+          idMal
+          title { romaji english native }
+          coverImage { large extraLarge }
+          bannerImage
+          format
+          episodes
+          seasonYear
+          genres
+          averageScore
+          description
+        }`
+      )
+      .join("\n");
+
+    const query = `query { ${fields} }`;
+    try {
+      const data = await fetchAniList<Record<string, AniListAnime | null>>(query, {});
+      batch.forEach((malId, idx) => {
+        const media = data?.[`m${idx}`];
+        if (media && media.id) {
+          result[malId] = media;
+        }
+      });
+    } catch (err) {
+      console.warn("Error mapping MAL IDs batch:", err);
+    }
+  }
+
+  return result;
+}
+
 export interface AniListUserEntry {
   mediaId: number;
   status: string;

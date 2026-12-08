@@ -14,14 +14,15 @@ import {
   Upload,
   Check,
 } from "lucide-react";
-import { fetchAniListUserList, AniListUserEntry } from "@/lib/anilist";
-import { upsertWatchLog } from "@/lib/koma-store";
+import { fetchAniListUserList, getAnimeByMalIds, AniListAnime } from "@/lib/anilist";
+import { upsertWatchLog, getCurrentUser, todayLocal } from "@/lib/koma-store";
 import { WatchStatus } from "@/types/koma";
 
 interface ImportItem {
   mediaId: number;
   title: string;
   status: WatchStatus;
+  rewatch: boolean;
   rating: number | null;
   episodesWatched: number;
   episodesTotal?: number;
@@ -30,6 +31,7 @@ interface ImportItem {
   coverUrl?: string;
   format?: string;
   year?: number;
+  media?: AniListAnime;
 }
 
 export default function ImportPage() {
@@ -47,15 +49,28 @@ export default function ImportPage() {
   const [importProgress, setImportProgress] = useState(0);
   const [importSuccess, setImportSuccess] = useState(false);
   const [importedCount, setImportedCount] = useState(0);
+  const [importNotes, setImportNotes] = useState(false);
+  const [skippedUnmapped, setSkippedUnmapped] = useState<string[]>([]);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
 
-  const normalizeStatus = (status: string): WatchStatus => {
-    const s = (status || "").toLowerCase();
-    if (s.includes("complete")) return "completed";
-    if (s.includes("watch") || s.includes("current")) return "watching";
-    if (s.includes("plan")) return "plan_to_watch";
-    if (s.includes("hold")) return "on_hold";
-    if (s.includes("drop")) return "dropped";
-    return "completed";
+  const normalizeStatus = (status: string): { status: WatchStatus; rewatch: boolean } => {
+    const s = (status || "").trim().toLowerCase();
+    if (s.includes("plan")) return { status: "plan_to_watch", rewatch: false };
+    if (s === "current" || s === "watching") return { status: "watching", rewatch: false };
+    if (s === "paused" || s === "on-hold" || s === "on hold") return { status: "on_hold", rewatch: false };
+    if (s === "dropped") return { status: "dropped", rewatch: false };
+    if (s === "repeating" || s === "rewatching") return { status: "completed", rewatch: true };
+    if (s === "completed") return { status: "completed", rewatch: false };
+    return { status: "completed", rewatch: false };
+  };
+
+  const formatLocalDateFromUnix = (unixSec?: number): string | undefined => {
+    if (!unixSec || unixSec <= 0) return undefined;
+    const d = new Date(unixSec * 1000);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
   };
 
   const normalizeScore = (score: number | null | undefined): number | null => {
@@ -80,18 +95,41 @@ export default function ImportPage() {
         return;
       }
 
-      const mapped: ImportItem[] = entries.map((entry) => ({
-        mediaId: entry.mediaId,
-        title: entry.media.title.english || entry.media.title.romaji,
-        status: normalizeStatus(entry.status),
-        rating: normalizeScore(entry.score),
-        episodesWatched: entry.progress || 0,
-        episodesTotal: entry.media.episodes || undefined,
-        notes: entry.notes,
-        coverUrl: entry.media.coverImage?.large,
-        format: entry.media.format,
-        year: entry.media.seasonYear || undefined,
-      }));
+      const mapped: ImportItem[] = entries.map((entry) => {
+        const { status, rewatch } = normalizeStatus(entry.status);
+        return {
+          mediaId: entry.mediaId,
+          title: entry.media.title.english || entry.media.title.romaji,
+          status,
+          rewatch: rewatch || (entry.repeat || 0) > 0,
+          rating: normalizeScore(entry.score),
+          episodesWatched: entry.progress || 0,
+          episodesTotal: entry.media.episodes || undefined,
+          watchedDate: formatLocalDateFromUnix(entry.updatedAt),
+          notes: entry.notes,
+          coverUrl: entry.media.coverImage?.large,
+          format: entry.media.format,
+          year: entry.media.seasonYear || undefined,
+          media: {
+            id: entry.media.id,
+            title: {
+              romaji: entry.media.title.romaji,
+              english: entry.media.title.english,
+            },
+            coverImage: {
+              large: entry.media.coverImage?.large || "",
+              extraLarge: entry.media.coverImage?.large || "",
+            },
+            bannerImage: null,
+            format: entry.media.format || "TV",
+            episodes: entry.media.episodes ?? null,
+            seasonYear: entry.media.seasonYear ?? null,
+            genres: [],
+            averageScore: null,
+            description: null,
+          },
+        };
+      });
 
       setParsedEntries(mapped);
     } catch (err: unknown) {
@@ -113,11 +151,16 @@ export default function ImportPage() {
     setImportSuccess(false);
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
         const text = event.target?.result as string;
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(text, "application/xml");
+
+        if (xmlDoc.getElementsByTagName("parsererror").length > 0) {
+          setErrorMessage("Invalid XML file: parser error detected. Please upload a valid MyAnimeList export.");
+          return;
+        }
 
         const animeNodes = xmlDoc.getElementsByTagName("anime");
         if (animeNodes.length === 0) {
@@ -125,28 +168,74 @@ export default function ImportPage() {
           return;
         }
 
-        const items: ImportItem[] = [];
+        const rawItems: Array<{
+          malId: number;
+          title: string;
+          status: WatchStatus;
+          rewatch: boolean;
+          rating: number | null;
+          episodesWatched: number;
+          watchedDate?: string;
+          notes?: string;
+        }> = [];
+
         for (let i = 0; i < animeNodes.length; i++) {
           const node = animeNodes[i];
-          const id = parseInt(node.getElementsByTagName("series_animedb_id")[0]?.textContent || "0");
+          const malId = parseInt(node.getElementsByTagName("series_animedb_id")[0]?.textContent || "0", 10);
           const title = node.getElementsByTagName("series_title")[0]?.textContent || "Untitled";
           const statusRaw = node.getElementsByTagName("my_status")[0]?.textContent || "Completed";
           const scoreRaw = parseFloat(node.getElementsByTagName("my_score")[0]?.textContent || "0");
-          const epsWatched = parseInt(node.getElementsByTagName("my_watched_episodes")[0]?.textContent || "0");
+          const epsWatched = parseInt(node.getElementsByTagName("my_watched_episodes")[0]?.textContent || "0", 10);
           const comments = node.getElementsByTagName("my_comments")[0]?.textContent || "";
+          const finishDateRaw = node.getElementsByTagName("my_finish_date")[0]?.textContent?.trim() || "";
+          const watchedDate =
+            /^\d{4}-\d{2}-\d{2}$/.test(finishDateRaw) && finishDateRaw !== "0000-00-00"
+              ? finishDateRaw
+              : undefined;
 
-          if (id > 0) {
-            items.push({
-              mediaId: id,
+          if (malId > 0) {
+            const { status, rewatch } = normalizeStatus(statusRaw);
+            rawItems.push({
+              malId,
               title,
-              status: normalizeStatus(statusRaw),
+              status,
+              rewatch,
               rating: normalizeScore(scoreRaw),
               episodesWatched: epsWatched,
+              watchedDate,
               notes: comments || undefined,
             });
           }
         }
 
+        const malMap = await getAnimeByMalIds(rawItems.map((r) => r.malId));
+        const items: ImportItem[] = [];
+        const unmapped: string[] = [];
+
+        for (const r of rawItems) {
+          const media = malMap[r.malId];
+          if (!media) {
+            unmapped.push(`${r.title} (MAL #${r.malId})`);
+            continue;
+          }
+          items.push({
+            mediaId: media.id,
+            title: media.title.english || media.title.romaji || r.title,
+            status: r.status,
+            rewatch: r.rewatch,
+            rating: r.rating,
+            episodesWatched: r.episodesWatched,
+            episodesTotal: media.episodes || undefined,
+            watchedDate: r.watchedDate,
+            notes: r.notes,
+            coverUrl: media.coverImage?.large,
+            format: media.format,
+            year: media.seasonYear || undefined,
+            media,
+          });
+        }
+
+        setSkippedUnmapped(unmapped);
         setParsedEntries(items);
       } catch (err) {
         console.error("Error parsing XML:", err);
@@ -159,48 +248,51 @@ export default function ImportPage() {
   const handleExecuteImport = async () => {
     if (parsedEntries.length === 0) return;
 
-    setIsImporting(true);
-    setImportProgress(0);
-    let successCount = 0;
-
-    for (let i = 0; i < parsedEntries.length; i++) {
-      const item = parsedEntries[i];
-      try {
-        await upsertWatchLog(
-          {
-            anilist_id: item.mediaId,
-            status: item.status,
-            episodes_watched: item.episodesWatched,
-            rating: item.rating,
-            liked: item.rating !== null && item.rating >= 4.0,
-            rewatch: false,
-            review_text: item.notes || null,
-            watched_date: item.watchedDate || new Date().toISOString().split("T")[0],
-          },
-          {
-            id: item.mediaId,
-            title: { romaji: item.title, english: item.title },
-            coverImage: {
-              large: item.coverUrl || "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=200",
-              extraLarge: item.coverUrl || "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=200",
-            },
-            bannerImage: null,
-            format: item.format || "TV",
-            episodes: item.episodesTotal || item.episodesWatched || null,
-            seasonYear: item.year || null,
-            genres: [],
-            averageScore: item.rating ? item.rating * 20 : null,
-            description: null,
-          }
-        );
-        successCount++;
-      } catch (e) {
-        console.warn(`Failed importing item ${item.mediaId}:`, e);
-      }
-
-      setImportProgress(Math.round(((i + 1) / parsedEntries.length) * 100));
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      router.push("/login");
+      return;
     }
 
+    setIsImporting(true);
+    setImportProgress(0);
+    setImportErrors([]);
+    let successCount = 0;
+    let completedCount = 0;
+    const errors: string[] = [];
+
+    const CONCURRENCY = 5;
+    for (let i = 0; i < parsedEntries.length; i += CONCURRENCY) {
+      const batch = parsedEntries.slice(i, i + CONCURRENCY);
+      await Promise.all(
+        batch.map(async (item) => {
+          try {
+            await upsertWatchLog(
+              {
+                anilist_id: item.mediaId,
+                status: item.status,
+                episodes_watched: item.episodesWatched,
+                rating: item.rating,
+                liked: item.rating !== null && item.rating >= 4.0,
+                rewatch: item.rewatch,
+                review_text: importNotes ? item.notes || null : null,
+                watched_date: item.watchedDate || todayLocal(),
+              },
+              item.media
+            );
+            successCount++;
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : "Unknown error";
+            errors.push(`${item.title}: ${msg}`);
+          } finally {
+            completedCount++;
+            setImportProgress(Math.round((completedCount / parsedEntries.length) * 100));
+          }
+        })
+      );
+    }
+
+    setImportErrors(errors);
     setIsImporting(false);
     setImportSuccess(true);
     setImportedCount(successCount);
@@ -362,6 +454,26 @@ export default function ImportPage() {
               <p className="text-[11px] text-[#9AB0C2]">
                 Ready to sync with your personal diary ledger.
               </p>
+              <label className="mt-2 inline-flex items-center gap-2 text-[11px] text-[#9AB0C2] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={importNotes}
+                  onChange={(e) => setImportNotes(e.target.checked)}
+                  className="rounded border-[#2C3640] bg-[#14181C]"
+                />
+                <span>Also import private notes as public reviews</span>
+              </label>
+              {skippedUnmapped.length > 0 && (
+                <p className="mt-1 text-[11px] text-amber-400">
+                  Skipped {skippedUnmapped.length} unmapped MAL entries: {skippedUnmapped.slice(0, 5).join(", ")}
+                  {skippedUnmapped.length > 5 ? ` (+${skippedUnmapped.length - 5} more)` : ""}
+                </p>
+              )}
+              {importErrors.length > 0 && (
+                <p className="mt-1 text-[11px] text-red-400">
+                  {importErrors.length} failed: {importErrors.slice(0, 3).join("; ")}
+                </p>
+              )}
             </div>
 
             <button

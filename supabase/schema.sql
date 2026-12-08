@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS public.watch_logs (
     review_text TEXT,
     has_spoilers BOOLEAN NOT NULL DEFAULT false,
     watched_date DATE NOT NULL DEFAULT CURRENT_DATE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    UNIQUE (user_id, anilist_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_watch_logs_user_id ON public.watch_logs(user_id);
@@ -121,8 +122,24 @@ CREATE TABLE IF NOT EXISTS public.list_items (
     anilist_id INTEGER NOT NULL,
     position INTEGER NOT NULL DEFAULT 0,
     notes TEXT DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now())
+    created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc'::text, now()),
+    UNIQUE (list_id, anilist_id)
 );
+
+CREATE TABLE IF NOT EXISTS public.episode_cache (
+    anilist_id INTEGER NOT NULL,
+    episode_number INTEGER NOT NULL,
+    title TEXT,
+    title_japanese TEXT,
+    aired DATE,
+    filler BOOLEAN NOT NULL DEFAULT false,
+    recap BOOLEAN NOT NULL DEFAULT false,
+    PRIMARY KEY (anilist_id, episode_number)
+);
+ALTER TABLE public.episode_cache ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read access for episode_cache" ON public.episode_cache;
+CREATE POLICY "Public read access for episode_cache"
+    ON public.episode_cache FOR SELECT USING (true);
 
 CREATE INDEX IF NOT EXISTS idx_list_items_list_id_position ON public.list_items(list_id, position ASC);
 
@@ -257,19 +274,36 @@ CREATE POLICY "Users can unfollow others"
 -- AUTOMATIC NEW USER PROFILE TRIGGER
 -- ------------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger AS $$
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  base_username TEXT;
+  candidate_username TEXT;
 BEGIN
+  base_username := lower(trim(COALESCE(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1))));
+  IF base_username = '' THEN
+    base_username := 'user';
+  END IF;
+  candidate_username := base_username;
+
+  IF EXISTS (SELECT 1 FROM public.profiles WHERE username = candidate_username) THEN
+    candidate_username := base_username || '_' || substr(new.id::text, 1, 6);
+  END IF;
+
   INSERT INTO public.profiles (id, username, avatar_url, bio)
   VALUES (
     new.id,
-    COALESCE(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1) || '_' || substr(new.id::text, 1, 4)),
+    candidate_username,
     COALESCE(new.raw_user_meta_data->>'avatar_url', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'),
     'Anime fan on AniViews'
   )
   ON CONFLICT (id) DO NOTHING;
   RETURN new;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created

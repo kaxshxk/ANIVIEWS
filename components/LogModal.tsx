@@ -35,6 +35,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isFavorite, setIsFavorite] = useState<boolean>(false);
   const [favoriteLoading, setFavoriteLoading] = useState<boolean>(false);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -228,6 +229,9 @@ export const LogModal: React.FC<LogModalProps> = ({
               >
                 -
               </button>
+              {favoriteError && (
+                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
+              )}
               <input
                 type="number"
                 min={0}
@@ -245,6 +249,9 @@ export const LogModal: React.FC<LogModalProps> = ({
               >
                 +
               </button>
+              {favoriteError && (
+                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
+              )}
 
               {totalEpisodes > 0 && (
                 <button
@@ -279,6 +286,7 @@ export const LogModal: React.FC<LogModalProps> = ({
                 disabled={favoriteLoading}
                 onClick={async () => {
                   setFavoriteLoading(true);
+                  setFavoriteError(null);
                   try {
                     const user = await getAuthenticatedUser();
                     if (!user) {
@@ -286,14 +294,18 @@ export const LogModal: React.FC<LogModalProps> = ({
                       return;
                     }
                     const currentFavs = user?.four_favorites || [];
+                    if (!isFavorite && currentFavs.length >= 4) {
+                      setFavoriteError("You can only have up to 4 favorites.");
+                      return;
+                    }
                     const nextFavs = isFavorite
                       ? currentFavs.filter((id) => id !== anime.id)
                       : [...currentFavs.filter((id) => id !== anime.id), anime.id];
                     await updateProfile({ four_favorites: nextFavs });
                     setIsFavorite(!isFavorite);
-                    setLiked(!isFavorite);
                   } catch (err) {
-                    console.error("Failed to update favorites:", err);
+                    const msg = err instanceof Error ? err.message : "Failed to update favorites.";
+                    setFavoriteError(msg);
                   } finally {
                     setFavoriteLoading(false);
                   }
@@ -307,6 +319,9 @@ export const LogModal: React.FC<LogModalProps> = ({
                 <Heart className={`w-3.5 h-3.5 ${isFavorite ? "fill-[#FF4757] text-[#FF4757]" : ""}`} />
                 <span>{isFavorite ? "Added to Favorites" : "Add to Favorites"}</span>
               </button>
+              {favoriteError && (
+                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
+              )}
 
               {/* Rewatch */}
               <button
@@ -321,6 +336,9 @@ export const LogModal: React.FC<LogModalProps> = ({
                 <Repeat className="w-3.5 h-3.5" />
                 <span>Rewatch</span>
               </button>
+              {favoriteError && (
+                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
+              )}
             </div>
           </div>
 

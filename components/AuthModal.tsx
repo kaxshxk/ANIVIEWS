@@ -106,6 +106,11 @@ export function AuthModal({
       }
 
       const supabase = createClient();
+      if (!supabase) {
+        setError("Supabase is not configured");
+        setLoading(false);
+        return;
+      }
       const syntheticEmail = `${cleanUsername}@aniviews.app`;
 
       if (mode === "signup") {

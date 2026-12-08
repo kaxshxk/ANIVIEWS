@@ -48,3 +48,15 @@ Open `http://localhost:3000` in your browser.
 ## License
 
 MIT
+
+## Environment Variables & Auth Setup
+
+Add the following to `.env.local` (and your Vercel project settings):
+
+- `NEXT_PUBLIC_SUPABASE_URL`: Your Supabase project URL
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Your Supabase anon/public key
+- `SUPABASE_SERVICE_ROLE_KEY`: Server-side service role key (used by `/api/anime/[anilistId]/episodes` to write to `episode_cache` / `anime_cache`)
+- `NEXT_PUBLIC_SITE_URL`: Base URL of your deployed site (e.g. `https://your-app.vercel.app`)
+
+### Supabase Auth Note
+In Supabase Dashboard → **Authentication → Providers → Email**, **disable "Confirm email"** so username-based signups (`@aniviews.app` synthetic emails) are immediately active without email verification.

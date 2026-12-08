@@ -22,6 +22,14 @@ export const DEFAULT_AVATARS = Array.from(
   (_, i) => `/avatars/avatar-${i + 1}.jpg`
 );
 
+export function todayLocal(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function getRandomDefaultAvatar(): string {
   return DEFAULT_AVATARS[Math.floor(Math.random() * DEFAULT_AVATARS.length)];
 }
@@ -531,21 +539,24 @@ export async function getAuthenticatedUser(): Promise<Profile | null> {
   };
 }
 
-export async function getCurrentUser(): Promise<Profile> {
+export async function getCurrentUser(): Promise<Profile | null> {
+  return getAuthenticatedUser();
+}
+
+export async function getProfileByUsername(username: string): Promise<Profile | null> {
+  const clean = username.trim().toLowerCase();
   const supabase = createClient();
   if (supabase) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-
-      if (profile) return profile as Profile;
-    }
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("username", clean)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return (data as Profile) || null;
   }
-  return getStoredProfile();
+  const stored = getStoredProfile();
+  return stored.username.toLowerCase() === clean ? stored : null;
 }
 
 export async function getWatchLogs(filter?: {
@@ -555,27 +566,22 @@ export async function getWatchLogs(filter?: {
 }): Promise<WatchLog[]> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      let query = supabase
-        .from("watch_logs")
-        .select(`
-          *,
-          user:profiles(id, username, avatar_url, bio),
-          anime:anime_cache(*)
-        `)
-        .order("watched_date", { ascending: false });
+    let query = supabase
+      .from("watch_logs")
+      .select(`
+        *,
+        user:profiles(id, username, avatar_url, bio),
+        anime:anime_cache(*)
+      `)
+      .order("watched_date", { ascending: false });
 
-      if (filter?.userId) query = query.eq("user_id", filter.userId);
-      if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
-      if (filter?.status) query = query.eq("status", filter.status);
+    if (filter?.userId) query = query.eq("user_id", filter.userId);
+    if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
+    if (filter?.status) query = query.eq("status", filter.status);
 
-      const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        return data as WatchLog[];
-      }
-    } catch (err) {
-      console.warn("Supabase query fallback to local logs:", err);
-    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as WatchLog[];
   }
 
   // Fallback to local storage
@@ -593,8 +599,9 @@ export async function getRecentSocialFeed(limit = 20): Promise<WatchLog[]> {
 }
 
 export async function getAnimeUserLog(anilistId: number, userId?: string): Promise<WatchLog | null> {
-  const currentUser = await getCurrentUser();
-  const targetUserId = userId || currentUser.id;
+  const currentUser = userId ? null : await getCurrentUser();
+  const targetUserId = userId || currentUser?.id;
+  if (!targetUserId) return null;
   const logs = await getWatchLogs({ anilistId, userId: targetUserId });
   return logs[0] || null;
 }
@@ -615,8 +622,9 @@ export async function upsertWatchLog(
   animeMedia?: AniListAnime
 ): Promise<WatchLog> {
   const currentUser = await getCurrentUser();
+  if (!currentUser) throw new Error("You must be signed in to log anime.");
   const now = new Date().toISOString();
-  const watchedDate = logInput.watched_date || new Date().toISOString().split("T")[0];
+  const watchedDate = logInput.watched_date || todayLocal();
 
   const animeCacheData: AnimeCache = {
     anilist_id: logInput.anilist_id,
@@ -632,7 +640,7 @@ export async function upsertWatchLog(
   };
 
   const newLog: WatchLog = {
-    id: logInput.id || `log-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    id: logInput.id || crypto.randomUUID(),
     user_id: currentUser.id,
     anilist_id: logInput.anilist_id,
     status: logInput.status,
@@ -650,25 +658,26 @@ export async function upsertWatchLog(
 
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("anime_cache").upsert({
-        anilist_id: animeCacheData.anilist_id,
-        title_en: animeCacheData.title_en,
-        title_romaji: animeCacheData.title_romaji,
-        cover_url: animeCacheData.cover_url,
-        banner_url: animeCacheData.banner_url,
-        format: animeCacheData.format,
-        episodes: animeCacheData.episodes,
-        season_year: animeCacheData.season_year,
-        genres: animeCacheData.genres,
-        cached_avg_rating: animeCacheData.cached_avg_rating,
-        updated_at: now,
-      });
+    const { error: cacheError } = await supabase.from("anime_cache").upsert({
+      anilist_id: animeCacheData.anilist_id,
+      title_en: animeCacheData.title_en,
+      title_romaji: animeCacheData.title_romaji,
+      cover_url: animeCacheData.cover_url,
+      banner_url: animeCacheData.banner_url,
+      format: animeCacheData.format,
+      episodes: animeCacheData.episodes,
+      season_year: animeCacheData.season_year,
+      genres: animeCacheData.genres,
+      cached_avg_rating: animeCacheData.cached_avg_rating,
+      updated_at: now,
+    });
+    if (cacheError) throw new Error(cacheError.message);
 
-      const { data: dbLog, error } = await supabase
-        .from("watch_logs")
-        .upsert({
-          id: logInput.id,
+    const { data: dbLog, error } = await supabase
+      .from("watch_logs")
+      .upsert(
+        {
+          id: newLog.id,
           user_id: currentUser.id,
           anilist_id: logInput.anilist_id,
           status: logInput.status,
@@ -679,16 +688,17 @@ export async function upsertWatchLog(
           review_text: logInput.review_text?.trim() || null,
           has_spoilers: !!logInput.has_spoilers,
           watched_date: watchedDate,
-        })
-        .select()
-        .single();
+        },
+        { onConflict: "user_id,anilist_id" }
+      )
+      .select()
+      .single();
 
-      if (!error && dbLog) {
-        newLog.id = dbLog.id;
-      }
-    } catch (e) {
-      console.warn("Supabase upsert failed, saving locally:", e);
+    if (error) throw new Error(error.message);
+    if (dbLog) {
+      newLog.id = dbLog.id;
     }
+    return newLog;
   }
 
   // Update local storage
@@ -710,11 +720,9 @@ export async function upsertWatchLog(
 export async function deleteWatchLog(logId: string): Promise<boolean> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("watch_logs").delete().eq("id", logId);
-    } catch (e) {
-      console.warn("Supabase delete log failed:", e);
-    }
+    const { error } = await supabase.from("watch_logs").delete().eq("id", logId);
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   const logs = getStoredLogs().filter((l) => l.id !== logId);
@@ -733,27 +741,22 @@ export async function getEpisodeLogs(filter?: {
 }): Promise<EpisodeLog[]> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      let query = supabase
-        .from("episode_logs")
-        .select(`
-          *,
-          user:profiles(id, username, avatar_url, bio),
-          anime:anime_cache(*)
-        `)
-        .order("watched_date", { ascending: false });
+    let query = supabase
+      .from("episode_logs")
+      .select(`
+        *,
+        user:profiles(id, username, avatar_url, bio),
+        anime:anime_cache(*)
+      `)
+      .order("watched_date", { ascending: false });
 
-      if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
-      if (filter?.episodeNumber) query = query.eq("episode_number", filter.episodeNumber);
-      if (filter?.userId) query = query.eq("user_id", filter.userId);
+    if (filter?.anilistId) query = query.eq("anilist_id", filter.anilistId);
+    if (filter?.episodeNumber) query = query.eq("episode_number", filter.episodeNumber);
+    if (filter?.userId) query = query.eq("user_id", filter.userId);
 
-      const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        return data as EpisodeLog[];
-      }
-    } catch (err) {
-      console.warn("Supabase getEpisodeLogs fallback to local:", err);
-    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as EpisodeLog[];
   }
 
   let logs = getStoredEpisodeLogs();
@@ -769,8 +772,9 @@ export async function getUserEpisodeLog(
   episodeNumber: number,
   userId?: string
 ): Promise<EpisodeLog | null> {
-  const currentUser = await getCurrentUser();
-  const targetUserId = userId || currentUser.id;
+  const currentUser = userId ? null : await getCurrentUser();
+  const targetUserId = userId || currentUser?.id;
+  if (!targetUserId) return null;
   const logs = await getEpisodeLogs({ anilistId, episodeNumber, userId: targetUserId });
   return logs[0] || null;
 }
@@ -860,8 +864,9 @@ export async function upsertEpisodeLog(
   thumbnail?: string
 ): Promise<EpisodeLog> {
   const currentUser = await getCurrentUser();
+  if (!currentUser) throw new Error("You must be signed in to log anime.");
   const now = new Date().toISOString();
-  const watchedDate = logInput.watched_date || new Date().toISOString().split("T")[0];
+  const watchedDate = logInput.watched_date || todayLocal();
 
   const animeCacheData: AnimeCache = {
     anilist_id: logInput.anilist_id,
@@ -877,7 +882,7 @@ export async function upsertEpisodeLog(
   };
 
   const newEpLog: EpisodeLog = {
-    id: logInput.id || `ep-log-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    id: logInput.id || crypto.randomUUID(),
     user_id: currentUser.id,
     anilist_id: logInput.anilist_id,
     episode_number: logInput.episode_number,
@@ -895,49 +900,46 @@ export async function upsertEpisodeLog(
 
   const supabase = createClient();
   if (supabase) {
-    try {
-      const { data: dbLog, error } = await supabase
-        .from("episode_logs")
-        .upsert(
-          {
-            id: logInput.id,
-            user_id: currentUser.id,
-            anilist_id: logInput.anilist_id,
-            episode_number: logInput.episode_number,
-            rating: logInput.rating,
-            liked: logInput.liked,
-            review_text: logInput.review_text?.trim() || null,
-            has_spoilers: !!logInput.has_spoilers,
-            watched_date: watchedDate,
-          },
-          { onConflict: "user_id,anilist_id,episode_number" }
-        )
-        .select()
-        .single();
+    const { data: dbLog, error } = await supabase
+      .from("episode_logs")
+      .upsert(
+        {
+          id: newEpLog.id,
+          user_id: currentUser.id,
+          anilist_id: logInput.anilist_id,
+          episode_number: logInput.episode_number,
+          rating: logInput.rating,
+          liked: logInput.liked,
+          review_text: logInput.review_text?.trim() || null,
+          has_spoilers: !!logInput.has_spoilers,
+          watched_date: watchedDate,
+        },
+        { onConflict: "user_id,anilist_id,episode_number" }
+      )
+      .select()
+      .single();
 
-      if (!error && dbLog) {
-        newEpLog.id = dbLog.id;
-      }
-    } catch (e) {
-      console.warn("Supabase upsert episode log failed, local fallback:", e);
+    if (error) throw new Error(error.message);
+    if (dbLog) {
+      newEpLog.id = dbLog.id;
     }
-  }
-
-  // Save to local storage
-  const currentEpLogs = getStoredEpisodeLogs();
-  const existingIndex = currentEpLogs.findIndex(
-    (l) =>
-      l.anilist_id === logInput.anilist_id &&
-      l.episode_number === logInput.episode_number &&
-      l.user_id === currentUser.id
-  );
-
-  if (existingIndex >= 0) {
-    currentEpLogs[existingIndex] = { ...currentEpLogs[existingIndex], ...newEpLog };
   } else {
-    currentEpLogs.unshift(newEpLog);
+    // Save to local storage when Supabase is not configured
+    const currentEpLogs = getStoredEpisodeLogs();
+    const existingIndex = currentEpLogs.findIndex(
+      (l) =>
+        l.anilist_id === logInput.anilist_id &&
+        l.episode_number === logInput.episode_number &&
+        l.user_id === currentUser.id
+    );
+
+    if (existingIndex >= 0) {
+      currentEpLogs[existingIndex] = { ...currentEpLogs[existingIndex], ...newEpLog };
+    } else {
+      currentEpLogs.unshift(newEpLog);
+    }
+    setStoredEpisodeLogs(currentEpLogs);
   }
-  setStoredEpisodeLogs(currentEpLogs);
 
   // AUTOMATIC SYNC WITH SERIES WATCH_LOGS:
   // "Saving an episode log should also automatically update episodes_watched in the user's watch_logs row for that series if episode_number is higher than their current count."
@@ -992,11 +994,9 @@ export async function upsertEpisodeLog(
 export async function deleteEpisodeLog(logId: string): Promise<boolean> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("episode_logs").delete().eq("id", logId);
-    } catch (e) {
-      console.warn("Supabase delete episode log error:", e);
-    }
+    const { error } = await supabase.from("episode_logs").delete().eq("id", logId);
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   const logs = getStoredEpisodeLogs().filter((l) => l.id !== logId);
@@ -1294,8 +1294,9 @@ export async function isUsernameAvailable(username: string, currentUserId: strin
       const { data, error } = await supabase
         .from("profiles")
         .select("id, username")
-        .ilike("username", clean);
-      if (!error && data && data.length > 0) {
+        .eq("username", clean);
+      if (error) throw new Error(error.message);
+      if (data && data.length > 0) {
         const taken = data.some((p) => p.id !== currentUserId);
         if (taken) return false;
       }
@@ -1309,6 +1310,7 @@ export async function isUsernameAvailable(username: string, currentUserId: strin
 
 export async function updateProfile(updates: Partial<Profile>): Promise<Profile> {
   const current = await getCurrentUser();
+  if (!current) throw new Error("You must be signed in to update your profile.");
 
   if (updates.username && updates.username.trim().toLowerCase() !== current.username.toLowerCase()) {
     const available = await isUsernameAvailable(updates.username, current.id);
@@ -1387,25 +1389,20 @@ export async function updateProfile(updates: Partial<Profile>): Promise<Profile>
 export async function getLists(userId?: string): Promise<CustomList[]> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      let query = supabase.from("lists").select(`
+    let query = supabase.from("lists").select(`
+      *,
+      user:profiles(id, username, avatar_url),
+      items:list_items(
         *,
-        user:profiles(id, username, avatar_url),
-        items:list_items(
-          *,
-          anime:anime_cache(*)
-        )
-      `).order("created_at", { ascending: false });
+        anime:anime_cache(*)
+      )
+    `).order("created_at", { ascending: false });
 
-      if (userId) query = query.eq("user_id", userId);
+    if (userId) query = query.eq("user_id", userId);
 
-      const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        return data as CustomList[];
-      }
-    } catch (err) {
-      console.warn("Supabase getLists fallback:", err);
-    }
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CustomList[];
   }
 
   let lists = getStoredLists();
@@ -1433,7 +1430,8 @@ export async function saveList(listData: {
   }>;
 }): Promise<CustomList> {
   const currentUser = await getCurrentUser();
-  const listId = listData.id || `list-${Date.now()}`;
+  if (!currentUser) throw new Error("You must be signed in to save a list.");
+  const listId = listData.id || crypto.randomUUID();
   const now = new Date().toISOString();
 
   const previewCovers = listData.items
@@ -1451,7 +1449,7 @@ export async function saveList(listData: {
     items_count: listData.items.length,
     preview_covers: previewCovers,
     items: listData.items.map((item, index) => ({
-      id: `item-${listId}-${index}`,
+      id: crypto.randomUUID(),
       list_id: listId,
       anilist_id: item.anilist_id,
       position: item.position ?? index + 1,
@@ -1463,29 +1461,46 @@ export async function saveList(listData: {
 
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("lists").upsert({
-        id: newList.id,
-        user_id: currentUser.id,
-        title: newList.title,
-        description: newList.description,
-        is_ranked: newList.is_ranked,
-      });
+    const { error: listError } = await supabase.from("lists").upsert({
+      id: newList.id,
+      user_id: currentUser.id,
+      title: newList.title,
+      description: newList.description,
+      is_ranked: newList.is_ranked,
+    });
+    if (listError) throw new Error(listError.message);
 
-      await supabase.from("list_items").delete().eq("list_id", newList.id);
-      if (newList.items && newList.items.length > 0) {
-        await supabase.from("list_items").insert(
-          newList.items.map((item) => ({
-            list_id: newList.id,
-            anilist_id: item.anilist_id,
-            position: item.position,
-            notes: item.notes,
-          }))
-        );
-      }
-    } catch (e) {
-      console.warn("Supabase save list error, local fallback:", e);
+    // Atomic replacement: snapshot old item IDs, insert new items first, then delete old
+    const { data: existingItems, error: fetchError } = await supabase
+      .from("list_items")
+      .select("id")
+      .eq("list_id", newList.id);
+    if (fetchError) throw new Error(fetchError.message);
+
+    const oldIds = (existingItems ?? []).map((row: { id: string }) => row.id);
+
+    if (newList.items && newList.items.length > 0) {
+      const { error: insertError } = await supabase.from("list_items").insert(
+        newList.items.map((item) => ({
+          id: item.id,
+          list_id: newList.id,
+          anilist_id: item.anilist_id,
+          position: item.position,
+          notes: item.notes,
+        }))
+      );
+      if (insertError) throw new Error(insertError.message);
     }
+
+    if (oldIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("list_items")
+        .delete()
+        .in("id", oldIds);
+      if (deleteError) throw new Error(deleteError.message);
+    }
+
+    return newList;
   }
 
   const storedLists = getStoredLists();
@@ -1503,11 +1518,9 @@ export async function saveList(listData: {
 export async function deleteList(listId: string): Promise<boolean> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("lists").delete().eq("id", listId);
-    } catch (e) {
-      console.warn("Supabase delete list error:", e);
-    }
+    const { error } = await supabase.from("lists").delete().eq("id", listId);
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   const storedLists = getStoredLists().filter((l) => l.id !== listId);
@@ -1596,22 +1609,17 @@ export async function getUserStats(userId: string): Promise<{
 export async function getReviewComments(reviewId: string): Promise<ReviewComment[]> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      const { data, error } = await supabase
-        .from("review_comments")
-        .select(`
-          *,
-          user:profiles(id, username, avatar_url, bio)
-        `)
-        .eq("review_id", reviewId)
-        .order("created_at", { ascending: true });
+    const { data, error } = await supabase
+      .from("review_comments")
+      .select(`
+        *,
+        user:profiles(id, username, avatar_url, bio)
+      `)
+      .eq("review_id", reviewId)
+      .order("created_at", { ascending: true });
 
-      if (!error && data && data.length > 0) {
-        return data as ReviewComment[];
-      }
-    } catch (err) {
-      console.warn("Supabase getReviewComments fallback:", err);
-    }
+    if (error) throw new Error(error.message);
+    return (data ?? []) as ReviewComment[];
   }
 
   const comments = getStoredComments();
@@ -1625,9 +1633,10 @@ export async function addReviewComment(
   commentText: string
 ): Promise<ReviewComment> {
   const currentUser = await getCurrentUser();
+  if (!currentUser) throw new Error("You must be signed in to add a comment.");
   const now = new Date().toISOString();
   const newComment: ReviewComment = {
-    id: `comment-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    id: crypto.randomUUID(),
     review_id: reviewId,
     user_id: currentUser.id,
     comment_text: commentText.trim(),
@@ -1637,25 +1646,23 @@ export async function addReviewComment(
 
   const supabase = createClient();
   if (supabase) {
-    try {
-      const { data: dbComment, error } = await supabase
-        .from("review_comments")
-        .insert({
-          id: newComment.id,
-          review_id: reviewId,
-          user_id: currentUser.id,
-          comment_text: newComment.comment_text,
-          created_at: now,
-        })
-        .select()
-        .single();
+    const { data: dbComment, error } = await supabase
+      .from("review_comments")
+      .insert({
+        id: newComment.id,
+        review_id: reviewId,
+        user_id: currentUser.id,
+        comment_text: newComment.comment_text,
+        created_at: now,
+      })
+      .select()
+      .single();
 
-      if (!error && dbComment) {
-        newComment.id = dbComment.id;
-      }
-    } catch (e) {
-      console.warn("Supabase addReviewComment fallback:", e);
+    if (error) throw new Error(error.message);
+    if (dbComment) {
+      newComment.id = dbComment.id;
     }
+    return newComment;
   }
 
   const allComments = getStoredComments();
@@ -1668,11 +1675,9 @@ export async function addReviewComment(
 export async function deleteReviewComment(commentId: string): Promise<boolean> {
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("review_comments").delete().eq("id", commentId);
-    } catch (e) {
-      console.warn("Supabase delete comment failed:", e);
-    }
+    const { error } = await supabase.from("review_comments").delete().eq("id", commentId);
+    if (error) throw new Error(error.message);
+    return true;
   }
 
   const comments = getStoredComments().filter((c) => c.id !== commentId);

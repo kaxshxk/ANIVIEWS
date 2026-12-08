@@ -8,9 +8,11 @@ export function isSupabaseConfigured() {
 }
 
 export function createClient() {
-  const rawUrl = (
-    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co"
-  )
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!
     .trim()
     .replace(/^["']|["']$/g, "");
 
@@ -21,9 +23,7 @@ export function createClient() {
     url = rawUrl.replace(/\/+$/, "");
   }
 
-  const key = (
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
-  )
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     .trim()
     .replace(/^["']|["']$/g, "");
 

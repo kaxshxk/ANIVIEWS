@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import {
   getCurrentUser,
+  getProfileByUsername,
   getWatchLogs,
   getUserStats,
   getLists,
@@ -63,6 +64,7 @@ export default function UserProfilePage({
   const [activeTab, setActiveTab] = useState<"diary" | "watchlist" | "lists">("diary");
 
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [favoriteAnime, setFavoriteAnime] = useState<AniListAnime[]>([]);
   const [logs, setLogs] = useState<WatchLog[]>([]);
   const [unifiedDiary, setUnifiedDiary] = useState<UnifiedActivityItem[]>([]);
@@ -137,7 +139,24 @@ export default function UserProfilePage({
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    if (notFound) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
+        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
+        <p className="text-xs text-[#9AB0C2]">
+          No profile exists for <span className="text-white">@{username}</span>.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  return () => clearTimeout(timer);
   }, [editUsername, isSettingsModalOpen, currentUser]);
 
   const handleSaveSettings = async () => {
@@ -183,18 +202,18 @@ export default function UserProfilePage({
     const cur = await getCurrentUser();
     setCurrentUser(cur);
 
-    const p: Profile =
-      cur.username === username
+    const p =
+      cur && cur.username.toLowerCase() === username.toLowerCase()
         ? cur
-        : {
-            id: "user-public",
-            username,
-            avatar_url:
-              "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
-            bio: "Anime essayist & cinema archivist. Obsessed with 90s cel animation and modern cinematography.",
-            four_favorites: [16498, 9253, 2904, 1535],
-          };
+        : await getProfileByUsername(username);
 
+    if (!p) {
+      setProfile(null);
+      setNotFound(true);
+      return;
+    }
+
+    setNotFound(false);
     setProfile(p);
 
     const favIds = p.four_favorites || [];
@@ -233,7 +252,24 @@ export default function UserProfilePage({
         })
         .catch(() => setIsSearching(false));
     }, 300);
-    return () => clearTimeout(handler);
+    if (notFound) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
+        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
+        <p className="text-xs text-[#9AB0C2]">
+          No profile exists for <span className="text-white">@{username}</span>.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  return () => clearTimeout(handler);
   }, [searchQuery]);
 
   const handleSelectFavorite = async (anime: AniListAnime) => {
@@ -273,6 +309,23 @@ export default function UserProfilePage({
   }, {} as Record<string, UnifiedActivityItem[]>);
 
   const maxStatCount = Math.max(...stats.ratingDistribution.map((d) => d.count), 1);
+
+  if (notFound) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
+        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
+        <p className="text-xs text-[#9AB0C2]">
+          No profile exists for <span className="text-white">@{username}</span>.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 font-mono">
@@ -447,7 +500,24 @@ export default function UserProfilePage({
                     const animeTitle = item.anime?.title_en || item.anime?.title_romaji || "Anime";
                     const thumb = item.thumbnail || item.anime?.cover_url;
 
-                    return (
+                    if (notFound) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
+        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
+        <p className="text-xs text-[#9AB0C2]">
+          No profile exists for <span className="text-white">@{username}</span>.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  return (
                       <div
                         key={item.id}
                         className="p-4 flex flex-col gap-3 hover:bg-white/[0.02] transition-colors"
@@ -758,7 +828,24 @@ export default function UserProfilePage({
                   <div className="grid grid-cols-5 sm:grid-cols-9 gap-2">
                     {DEFAULT_AVATARS.map((avatarPath) => {
                       const isSelected = editAvatarUrl === avatarPath;
-                      return (
+                      if (notFound) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
+        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
+        <p className="text-xs text-[#9AB0C2]">
+          No profile exists for <span className="text-white">@{username}</span>.
+        </p>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  return (
                         <button
                           key={avatarPath}
                           type="button"

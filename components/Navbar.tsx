@@ -358,7 +358,7 @@ function NavbarContent() {
                       />
                       <div className="overflow-hidden">
                         <p className="text-xs font-bold text-white truncate">
-                          @{user?.username || "akira_cinema"}
+                          @{user?.username}
                         </p>
                         <span className="inline-block text-[9px] font-mono font-bold text-[#00E054] uppercase tracking-wider">
                           [ ARCHIVIST ]
@@ -370,7 +370,7 @@ function NavbarContent() {
                   {/* Menu Links */}
                   <div className="space-y-0.5 text-xs font-mono">
                     <Link
-                      href={`/u/${user?.username || "akira_cinema"}`}
+                      href={user?.username ? `/u/${user.username}` : "/login"}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[#9AB0C2] hover:text-white hover:bg-white/[0.06] transition-colors"
                     >
@@ -378,7 +378,7 @@ function NavbarContent() {
                       <span>View Profile</span>
                     </Link>
                     <Link
-                      href={`/u/${user?.username || "akira_cinema"}?tab=diary`}
+                      href={user?.username ? `/u/${user.username}?tab=diary` : "/login"}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[#9AB0C2] hover:text-white hover:bg-white/[0.06] transition-colors"
                     >
@@ -386,7 +386,7 @@ function NavbarContent() {
                       <span>Watch Diary</span>
                     </Link>
                     <Link
-                      href={`/u/${user?.username || "akira_cinema"}?tab=watchlist`}
+                      href={user?.username ? `/u/${user.username}?tab=watchlist` : "/login"}
                       onClick={() => setProfileDropdownOpen(false)}
                       className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[#9AB0C2] hover:text-white hover:bg-white/[0.06] transition-colors"
                     >
@@ -522,7 +522,7 @@ function NavbarContent() {
         })}
 
         <Link
-          href={`/u/${user?.username || "akira_cinema"}`}
+          href={user?.username ? `/u/${user.username}` : "/login"}
           className={`flex flex-col items-center justify-center flex-1 py-1 text-[10px] font-mono transition-colors ${
             pathname.startsWith("/u/") ? "text-[#00E054] font-bold" : "text-[#9AB0C2] hover:text-white"
           }`}

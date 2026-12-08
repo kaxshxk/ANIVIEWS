@@ -5,7 +5,7 @@ import { Star } from "lucide-react";
 
 interface HalfStarRatingProps {
   rating: number | null; // 0.5 to 5.0
-  onChange?: (rating: number) => void;
+  onChange?: (rating: number | null) => void;
   readOnly?: boolean;
   size?: "sm" | "md" | "lg";
   showValue?: boolean;
@@ -45,7 +45,7 @@ export const HalfStarRating: React.FC<HalfStarRatingProps> = ({
     const value = isLeftHalf ? starIndex + 0.5 : starIndex + 1.0;
 
     if (rating === value) {
-      onChange(0);
+      onChange(null);
     } else {
       onChange(value);
     }

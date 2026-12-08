@@ -10,12 +10,22 @@ export function ThemeToggle() {
 
   useEffect(() => {
     setMounted(true);
+    const isLightActive = document.documentElement.classList.contains("light");
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     const initialTheme: "dark" | "light" =
-      saved === "light" || saved === "dark" ? saved : "dark";
+      isLightActive || saved === "light" ? "light" : "dark";
 
     setTheme(initialTheme);
     applyTheme(initialTheme);
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY && (e.newValue === "light" || e.newValue === "dark")) {
+        setTheme(e.newValue);
+        applyTheme(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
   const applyTheme = (nextTheme: "dark" | "light") => {
@@ -23,9 +33,11 @@ export function ThemeToggle() {
     if (nextTheme === "light") {
       root.classList.remove("dark");
       root.classList.add("light");
+      root.style.colorScheme = "light";
     } else {
       root.classList.remove("light");
       root.classList.add("dark");
+      root.style.colorScheme = "dark";
     }
   };
 

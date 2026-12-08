@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -303,22 +304,69 @@ html.light .divide-\[\#2C3640\]\/50 > :not(:last-child) {
   border-color: rgba(183, 202, 250, 0.65) !important;
 }
 
-/* Light Mode Typography (preserving white text on dark media/hero overlays) */
-html.light .text-white {
-  color: #14181C !important;
+/* Light Mode Semantic Tokens & Typography */
+html.light {
+  --text-primary: #14181C;
+  --text-secondary: #475569;
+  --star-empty: rgba(20, 24, 28, 0.28);
+  --accent-green: #006B2D;
+  --canvas-bg: #DDF1FD;
+  background-color: #DDF1FD;
 }
 
-html.light .text-white\/\[0\.15\] {
-  color: rgba(20, 24, 28, 0.28) !important;
-}
-
+html.light .on-dark,
+html.light .on-dark .text-white,
 html.light .bg-\[\#0D1015\] .text-white,
 html.light .bg-black\/80 .text-white,
 html.light .bg-black\/80.text-white\/90,
 html.light .bg-black\/70 .text-white,
 html.light .bg-black\/60 .text-white,
 html.light [data-dark-surface="true"] .text-white {
-  color: #FFFFFF !important;
+  color: #FFFFFF;
+}
+
+html.light .bg-\[\#1E252B\]\/95 {
+  background-color: rgba(255, 255, 255, 0.95);
+}
+
+html.light .bg-\[\#14181C\]\/60,
+html.light .bg-\[\#161B21\]\/60 {
+  background-color: rgba(241, 245, 249, 0.85);
+}
+
+html.light .text-\[\#E1E7ED\] {
+  color: #14181C;
+}
+
+html.light .text-\[\#6F8294\],
+html.light .text-\[\#4F6070\],
+html.light .text-\[\#556677\] {
+  color: #475569;
+}
+
+.bg-canvas {
+  background-color: var(--koma-canvas);
+}
+
+.bg-surface {
+  background-color: var(--koma-surface);
+}
+
+.text-primary {
+  color: var(--text-primary, #FFFFFF);
+}
+
+.text-muted {
+  color: var(--text-secondary, #8DA4B8);
+}
+
+.border-subtle {
+  border-color: var(--koma-border);
+}
+
+html.light .text-\[\#00E054\],
+html.light .text-\[\#00F59B\] {
+  color: #006B2D;
 }
 
 html.light .text-\[\#9AB0C2\] {

@@ -10,8 +10,11 @@ export default function WatchlistRedirectPage() {
 
   useEffect(() => {
     getCurrentUser().then((user) => {
-      const username = user?.username || "akira_cinema";
-      router.replace(`/u/${encodeURIComponent(username)}?tab=watchlist`);
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+      router.replace(`/u/${encodeURIComponent(user.username)}?tab=watchlist`);
     });
   }, [router]);
 

@@ -156,11 +156,6 @@ export async function GET(
     return NextResponse.json({ error: "Invalid anilistId" }, { status: 400 });
   }
 
-  const searchParams = request.nextUrl.searchParams;
-  const refresh = searchParams.get("refresh") === "true";
-  const idMalParam = searchParams.get("idMal");
-  const episodesParam = searchParams.get("episodes");
-
   const supabase = getSupabaseServerClient();
   const anime = await getAnimeById(anilistId);
 
@@ -168,11 +163,10 @@ export async function GET(
   const airedCount = anime?.nextAiringEpisode?.episode
     ? Math.max(0, anime.nextAiringEpisode.episode - 1)
     : 0;
-  const totalEpisodes =
-    (episodesParam ? parseInt(episodesParam, 10) : 0) || anime?.episodes || 0;
+  const totalEpisodes = anime?.episodes || 0;
 
-  // 1. Check Supabase episode_cache first unless ?refresh=true or RELEASING cache is stale
-  if (supabase && !refresh) {
+  // 1. Check Supabase episode_cache first unless RELEASING cache is stale
+  if (supabase) {
     try {
       const { data: cachedRows, error: cacheError } = await supabase
         .from("episode_cache")
@@ -226,8 +220,7 @@ export async function GET(
   });
 
   // 3. Resolve kitsuId and paginate Kitsu episodes
-  const idMal =
-    (idMalParam ? parseInt(idMalParam, 10) : null) ?? anime?.idMal ?? null;
+  const idMal = anime?.idMal ?? null;
   const animeTitle =
     anime?.title?.english || anime?.title?.romaji || anime?.title?.native || null;
   const kitsuId = await resolveKitsuId(idMal, animeTitle);
@@ -337,14 +330,14 @@ export async function GET(
       const { data: cachedAnime } = await supabase
         .from("anime_cache")
         .select("episodes")
-        .eq("id", anilistId)
+        .eq("anilist_id", anilistId)
         .maybeSingle();
 
       if (cachedAnime && effectiveEpisodeCount > (cachedAnime.episodes || 0)) {
         await supabase
           .from("anime_cache")
           .update({ episodes: effectiveEpisodeCount })
-          .eq("id", anilistId);
+          .eq("anilist_id", anilistId);
       }
     } catch (err) {
       console.warn("anime_cache episodes update failed:", err);
