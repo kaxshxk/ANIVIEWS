@@ -17,11 +17,20 @@ const LOCAL_STORAGE_KEY_LISTS = "koma_custom_lists_v1";
 const LOCAL_STORAGE_KEY_PROFILE = "koma_user_profile_v1";
 const LOCAL_STORAGE_KEY_CACHE = "koma_anime_cache_v1";
 
+export const DEFAULT_AVATARS = Array.from(
+  { length: 9 },
+  (_, i) => `/avatars/avatar-${i + 1}.jpg`
+);
+
+export function getRandomDefaultAvatar(): string {
+  return DEFAULT_AVATARS[Math.floor(Math.random() * DEFAULT_AVATARS.length)];
+}
+
 // Demo starter profile
 export const DEFAULT_USER: Profile = {
   id: "00000000-0000-0000-0000-000000000001",
   username: "akira_cinema",
-  avatar_url: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80",
+  avatar_url: "/avatars/avatar-1.jpg",
   bio: "Anime essayist & cinema archivist. Obsessed with 90s cel animation and modern cinematography.",
   four_favorites: [16498, 9253, 2904, 1535], // Attack on Titan, Steins;Gate, Code Geass, Death Note
   created_at: new Date(Date.now() - 90 * 86400000).toISOString(),
@@ -491,6 +500,36 @@ export function setStoredProfile(profile: Profile) {
 // ------------------------------------------------------------------------------
 // Core API Methods (Supabase + Local fallback)
 // ------------------------------------------------------------------------------
+
+export async function getAuthenticatedUser(): Promise<Profile | null> {
+  const supabase = createClient();
+  if (!supabase) return null;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .single();
+
+  if (profile) return profile as Profile;
+
+  const username =
+    (user.user_metadata?.username as string | undefined) ||
+    user.email?.split("@")[0] ||
+    "user";
+  return {
+    id: user.id,
+    username,
+    avatar_url: null,
+    bio: null,
+    four_favorites: [],
+    created_at: user.created_at || new Date().toISOString(),
+  };
+}
 
 export async function getCurrentUser(): Promise<Profile> {
   const supabase = createClient();
@@ -1110,7 +1149,9 @@ export async function getUnifiedActivityFeed(limit = 25): Promise<UnifiedActivit
   ]);
 
   const items: UnifiedActivityItem[] = [
-    ...seriesLogs.map((log) => ({
+    ...seriesLogs
+      .filter((log) => log.status !== "plan_to_watch")
+      .map((log) => ({
       id: log.id,
       type: "series" as const,
       user: log.user || null,
@@ -1166,7 +1207,9 @@ export async function getUserUnifiedDiary(userId: string): Promise<UnifiedActivi
   ]);
 
   const items: UnifiedActivityItem[] = [
-    ...seriesLogs.map((log) => ({
+    ...seriesLogs
+      .filter((log) => log.status !== "plan_to_watch")
+      .map((log) => ({
       id: log.id,
       type: "series" as const,
       user: log.user || null,

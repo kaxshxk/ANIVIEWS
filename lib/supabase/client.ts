@@ -1,12 +1,31 @@
-import { createBrowserClient } from '@supabase/ssr';
+import { createBrowserClient } from "@supabase/ssr";
+
+export function isSupabaseConfigured() {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+}
 
 export function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const rawUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder.supabase.co"
+  )
+    .trim()
+    .replace(/^["']|["']$/g, "");
 
-  if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('your-project-id')) {
-    return null;
+  let url = rawUrl;
+  try {
+    url = new URL(rawUrl).origin;
+  } catch {
+    url = rawUrl.replace(/\/+$/, "");
   }
 
-  return createBrowserClient(supabaseUrl, supabaseAnonKey);
+  const key = (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key"
+  )
+    .trim()
+    .replace(/^["']|["']$/g, "");
+
+  return createBrowserClient(url, key);
 }

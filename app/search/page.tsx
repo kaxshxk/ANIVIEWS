@@ -141,7 +141,7 @@ function SearchContent() {
             <div className="flex items-center gap-2 mb-2">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#00E054] px-2.5 py-1 rounded bg-[#00E054]/10 border border-[#00E054]/30 flex items-center gap-1.5 shadow-[0_0_10px_rgba(0,224,84,0.15)]">
                 <Sparkles className="w-3 h-3 text-[#00E054]" />
-                <span>CATALOG ARCHIVE // DISCOVER</span>
+                <span>CATALOG ARCHIVE</span>
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
@@ -199,7 +199,7 @@ function SearchContent() {
           {/* Format Selector */}
           <div>
             <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-wider mb-1.5">
-              Format // TYPE
+              Format
             </label>
             <select
               value={selectedFormat}
@@ -217,7 +217,7 @@ function SearchContent() {
           {/* Genre Selector */}
           <div>
             <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-wider mb-1.5">
-              Genre // GENRE
+              Genre
             </label>
             <select
               value={selectedGenre}
@@ -236,7 +236,7 @@ function SearchContent() {
           {/* Year Selector */}
           <div>
             <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-wider mb-1.5">
-              Year // SEASON
+              Year
             </label>
             <select
               value={selectedYear}
@@ -254,7 +254,7 @@ function SearchContent() {
           {/* Sort Order */}
           <div>
             <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-wider mb-1.5">
-              Sort Order // SORT
+              Sort Order
             </label>
             <select
               value={selectedSort}

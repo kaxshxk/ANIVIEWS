@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Heart, AlertTriangle, Trash2, Check, Film, Calendar } from "lucide-react";
 import { HalfStarRating } from "./HalfStarRating";
 import { AniListAnime, EpisodeLog } from "@/types/koma";
-import { upsertEpisodeLog, deleteEpisodeLog, getUserEpisodeLog } from "@/lib/koma-store";
+import { upsertEpisodeLog, deleteEpisodeLog, getUserEpisodeLog, getAuthenticatedUser } from "@/lib/koma-store";
 
 interface EpisodeLogModalProps {
   anime: AniListAnime;
@@ -71,6 +71,11 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
   const displayEpTitle = episodeTitle || `Episode ${episodeNumber}`;
 
   const handleSave = async () => {
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
     try {
       setIsSaving(true);
       const saved = await upsertEpisodeLog(
@@ -138,7 +143,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
             <div className="overflow-hidden space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="text-[9px] font-bold tracking-widest uppercase text-[#00F59B] px-1.5 py-0.5 rounded bg-[#00F59B]/10 border border-[#00F59B]/30">
-                  [ EPISODE CUE // EPISODE {episodeNumber} ]
+                  [ EPISODE {episodeNumber} ]
                 </span>
               </div>
               <h3 className="text-sm font-bold text-white truncate" title={displayEpTitle}>
@@ -161,7 +166,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
           {/* Watched Date */}
           <div>
             <label className="block text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-1.5">
-              Date Watched // DATE
+              Date Watched
             </label>
             <input
               type="date"
@@ -175,7 +180,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
           <div className="p-4 rounded-xl bg-[#08090B] border border-white/[0.08] flex items-center justify-between gap-4">
             <div>
               <span className="block text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-2">
-                Episode Rating // RATING
+                Episode Rating
               </span>
               <HalfStarRating
                 rating={rating}
@@ -203,7 +208,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
               <label className="text-[10px] font-bold text-neutral-400 uppercase tracking-widest">
-                Episode Micro-Review // REVIEW
+                Episode Micro-Review
               </label>
               <span className="text-[10px] text-neutral-500">Max 500 chars</span>
             </div>

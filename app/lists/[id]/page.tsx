@@ -70,7 +70,7 @@ export default function SingleListPage({
           className="inline-flex items-center gap-1.5 text-xs font-mono text-[#9AB0C2] hover:text-[#00E054] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>ALL LEDGERS // BACK</span>
+          <span>ALL LEDGERS</span>
         </Link>
       </div>
 

@@ -211,7 +211,7 @@ export default function ImportPage() {
       {/* Header */}
       <div className="border-b border-[#2C3640] pb-6 space-y-2">
         <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#00E054] px-2.5 py-1 rounded bg-[#00E054]/10 border border-[#00E054]/30 shadow-[0_0_10px_rgba(0,224,84,0.15)]">
-          [ ARCHIVAL LEDGER SYNC // SYNC ]
+          [ ARCHIVAL LEDGER SYNC ]
         </span>
         <h1 className="text-2xl sm:text-4xl font-black text-white font-sans tracking-tight mt-2">
           Import Watch History

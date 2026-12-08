@@ -2,40 +2,40 @@
 
 @layer base {
   :root {
-    /* Letterboxd Dark Mode Palette */
-    --koma-canvas: #14181C;
-    --koma-surface: #1E252B;
-    --koma-surface-hover: #262F38;
-    --koma-surface-elevated: #242C34;
-    --koma-surface-border: #2C3640;
-    --koma-surface-glass: rgba(20, 24, 28, 0.85);
+    /* Cosmic Violet / Indigo Dark Mode Palette */
+    --koma-canvas: #121213;
+    --koma-surface: #061242;
+    --koma-surface-hover: #322B71;
+    --koma-surface-elevated: #2A1E56;
+    --koma-surface-border: #443784;
+    --koma-surface-glass: rgba(18, 18, 19, 0.85);
 
     /* Borders & Dividers */
-    --koma-border: rgba(255, 255, 255, 0.08);
-    --koma-border-strong: rgba(255, 255, 255, 0.16);
-    --koma-border-focus: #00E054;
+    --koma-border: rgba(68, 55, 132, 0.55);
+    --koma-border-strong: #4E2F6A;
+    --koma-border-focus: #5C3976;
 
     /* Accents */
     --koma-green: #00E054;
     --koma-green-hover: #00F55C;
     --koma-blue: #40BCF4;
     --koma-orange: #FF8000;
-    --koma-rose: #FF4757;
+    --koma-rose: #5C3976;
 
     /* Text */
     --text-primary: #FFFFFF;
-    --text-secondary: #9AB0C2;
-    --text-muted: #677B8C;
+    --text-secondary: #C4B8E8;
+    --text-muted: #8E82B8;
   }
 
   * {
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: rgba(68, 55, 132, 0.45);
   }
 
   body {
-    background-color: #14181C;
+    background-color: #121213;
     color: #FFFFFF;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-montserrat), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     min-height: 100vh;
     overflow-x: hidden;
   }
@@ -62,17 +62,17 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #14181C;
+    background: #1C1B5A;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #242C34;
+    background: #2A1E56;
     border-radius: 4px;
-    border: 2px solid #14181C;
+    border: 2px solid #1C1B5A;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #2C3642;
+    background: #443784;
   }
 
   /* Form control defaults */
@@ -86,31 +86,106 @@
 }
 
 /* Custom helper utilities */
-.bg-koma-canvas { background-color: #14181C; }
-.bg-koma-surface { background-color: #1E252B; }
-.bg-koma-surface-hover { background-color: #262F38; }
-.bg-koma-elevated { background-color: #242C34; }
-.border-koma { border-color: rgba(255, 255, 255, 0.08); }
-.border-koma-strong { border-color: #2C3640; }
+.bg-koma-canvas,
+.bg-\[\#14181C\] { background-color: #121213 !important; }
+.bg-\[\#14181C\]\/90 { background-color: rgba(18, 18, 19, 0.9) !important; }
+.bg-\[\#14181C\]\/95 { background-color: rgba(18, 18, 19, 0.95) !important; }
+.bg-koma-surface,
+.bg-\[\#1E252B\],
+.bg-\[\#0D1015\],
+.bg-\[\#101418\] { background-color: #061242 !important; }
+.bg-\[\#1E252B\]\/90 { background-color: rgba(6, 18, 66, 0.9) !important; }
+.bg-koma-surface-hover { background-color: #322B71; }
+.bg-koma-elevated { background-color: #2A1E56; }
+.border-koma { border-color: rgba(68, 55, 132, 0.55); }
+.border-koma-strong { border-color: #443784; }
 .text-koma-green { color: #00E054; }
 .text-koma-blue { color: #40BCF4; }
 .text-koma-orange { color: #FF8000; }
-.text-koma-secondary { color: #9AB0C2; }
-.text-koma-muted { color: #677B8C; }
+.text-koma-secondary { color: #C4B8E8; }
+.text-koma-muted { color: #8E82B8; }
 
-/* Letterboxd Glass Panel */
+/* Glass Panel */
 .glass-panel {
-  background: rgba(20, 24, 28, 0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  background: rgba(18, 18, 19, 0.92);
+  border: 1px solid rgba(68, 55, 132, 0.55);
+  box-shadow: 0 8px 32px rgba(28, 27, 90, 0.55);
 }
 
 .glass-dropdown {
-  background: #1E252B;
-  border: 1px solid #2C3640;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  background: #061242;
+  border: 1px solid #443784;
+  box-shadow: 0 16px 40px rgba(28, 27, 90, 0.65);
+}
+
+/* Sharp edges for cards and containers */
+.rounded-sm,
+.rounded,
+.rounded-md,
+.rounded-lg,
+.rounded-xl,
+.rounded-2xl,
+.rounded-3xl {
+  border-radius: 0px !important;
+}
+
+/* Light mode birds orbiting in a circle */
+@keyframes koma-orbit {
+  0% {
+    transform: rotate(0deg) translateX(var(--orbit-radius, 70px)) rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg) translateX(var(--orbit-radius, 70px)) rotate(-360deg);
+  }
+}
+
+/* Dark mode shooting stars (Grok-style) */
+@keyframes koma-shooting-star {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-35deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.85;
+  }
+  65%, 100% {
+    transform: translate3d(-420px, 295px, 0) rotate(-35deg);
+    opacity: 0;
+  }
+}
+
+.animate-koma-orbit {
+  animation: koma-orbit var(--orbit-duration, 18s) linear infinite;
+}
+
+.animate-koma-shooting-star {
+  animation: koma-shooting-star var(--star-duration, 6s) ease-in infinite;
+}
+
+.koma-birds-layer {
+  display: none;
+}
+
+.koma-stars-layer {
+  display: block;
+}
+
+html.light .koma-birds-layer {
+  display: block;
+}
+
+html.light .koma-stars-layer {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-koma-orbit,
+  .animate-koma-shooting-star {
+    animation: none;
+  }
 }
 
 /* Select dropdown custom styling */
@@ -127,21 +202,27 @@
    LIGHT MODE THEME OVERRIDES (html.light)
    ========================================================= */
 html.light {
-  --koma-canvas: #F4F6F8;
+  --koma-canvas: #59BEFD;
   --koma-surface: #FFFFFF;
-  --koma-surface-hover: #EEF2F6;
-  --koma-surface-elevated: #E6ECF2;
-  --koma-surface-border: #D0D9E2;
-  --koma-surface-glass: rgba(255, 255, 255, 0.9);
-  --koma-border: rgba(20, 24, 28, 0.1);
-  --koma-border-strong: #CBD5E1;
+  --koma-surface-hover: #B7E3FB;
+  --koma-surface-elevated: #59BEFD;
+  --koma-surface-border: #B7CAFA;
+  --koma-surface-glass: rgba(89, 190, 253, 0.88);
+  --koma-border: rgba(183, 202, 250, 0.55);
+  --koma-border-strong: #B7CAFA;
+  --koma-border-focus: #E78DA5;
+  --koma-green: #E78DA5;
+  --koma-green-hover: #FCA3A4;
+  --koma-blue: #ABE0FD;
+  --koma-orange: #FCA3A4;
+  --koma-rose: #E78DA5;
   --text-primary: #14181C;
   --text-secondary: #475569;
   --text-muted: #64748B;
 }
 
 html.light body {
-  background-color: #F4F6F8 !important;
+  background-color: #59BEFD !important;
   color: #14181C !important;
 }
 
@@ -154,33 +235,33 @@ html.light select {
 }
 
 html.light ::-webkit-scrollbar-track {
-  background: #F4F6F8;
+  background: #59BEFD;
 }
 
 html.light ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
-  border-color: #F4F6F8;
+  background: #B7CAFA;
+  border-color: #59BEFD;
 }
 
 html.light ::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  background: #E78DA5;
 }
 
 /* Light Mode Surface & Canvas Mapping */
 html.light .bg-\[\#14181C\] {
-  background-color: #F4F6F8 !important;
+  background-color: #59BEFD !important;
 }
 
 html.light .bg-\[\#14181C\]\/90 {
-  background-color: rgba(255, 255, 255, 0.9) !important;
+  background-color: rgba(89, 190, 253, 0.9) !important;
 }
 
 html.light .bg-\[\#14181C\]\/95 {
-  background-color: rgba(244, 246, 248, 0.95) !important;
+  background-color: rgba(89, 190, 253, 0.95) !important;
 }
 
 html.light .bg-\[\#101418\] {
-  background-color: #E9EEF2 !important;
+  background-color: #59BEFD !important;
 }
 
 html.light .bg-\[\#1E252B\] {
@@ -191,37 +272,44 @@ html.light .bg-\[\#1E252B\]\/90 {
   background-color: rgba(255, 255, 255, 0.94) !important;
 }
 
-html.light .bg-\[\#242C34\],
+html.light .bg-\[\#242C34\] {
+  background-color: #E4C3EA !important;
+}
+
 html.light .bg-\[\#262F38\] {
-  background-color: #E8EDF2 !important;
+  background-color: #B7E3FB !important;
 }
 
 html.light .glass-panel {
-  background: rgba(255, 255, 255, 0.9) !important;
-  border-color: #D0D9E2 !important;
-  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.08) !important;
+  background: rgba(255, 255, 255, 0.85) !important;
+  border-color: #B7CAFA !important;
+  box-shadow: 0 8px 32px rgba(231, 141, 165, 0.14) !important;
 }
 
 html.light .glass-dropdown {
   background: #FFFFFF !important;
-  border-color: #D0D9E2 !important;
-  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14) !important;
+  border-color: #B7CAFA !important;
+  box-shadow: 0 16px 40px rgba(183, 202, 250, 0.35) !important;
 }
 
 /* Light Mode Borders */
 html.light .border-\[\#2C3640\],
 html.light .border-white\/\[0\.08\],
 html.light .border-white\/10 {
-  border-color: #D0D9E2 !important;
+  border-color: #B7CAFA !important;
 }
 
 html.light .divide-\[\#2C3640\]\/50 > :not(:last-child) {
-  border-color: rgba(208, 217, 226, 0.7) !important;
+  border-color: rgba(183, 202, 250, 0.65) !important;
 }
 
 /* Light Mode Typography (preserving white text on dark media/hero overlays) */
 html.light .text-white {
   color: #14181C !important;
+}
+
+html.light .text-white\/\[0\.15\] {
+  color: rgba(20, 24, 28, 0.28) !important;
 }
 
 html.light .bg-\[\#0D1015\] .text-white,
@@ -295,7 +383,7 @@ html.light .hover\:bg-white\/\[0\.04\]:hover,
 html.light .hover\:bg-white\/\[0\.06\]:hover,
 html.light .hover\:bg-white\/\[0\.08\]:hover,
 html.light .hover\:bg-\[\#1E252B\]:hover {
-  background-color: rgba(20, 24, 28, 0.08) !important;
+  background-color: rgba(228, 195, 234, 0.35) !important;
 }
 
 html.light .hover\:text-white:hover {
@@ -303,9 +391,9 @@ html.light .hover\:text-white:hover {
 }
 
 html.light .bg-black\/40 {
-  background-color: rgba(20, 24, 28, 0.08) !important;
+  background-color: rgba(171, 224, 253, 0.25) !important;
 }
 
 html.light .ring-white\/10 {
-  --tw-ring-color: rgba(20, 24, 28, 0.14) !important;
+  --tw-ring-color: rgba(183, 202, 250, 0.6) !important;
 }

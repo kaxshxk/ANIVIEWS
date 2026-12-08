@@ -31,6 +31,7 @@ import {
   getUserStats,
   getLists,
   updateProfile,
+  DEFAULT_AVATARS,
   isUsernameAvailable,
   getUserUnifiedDiary,
   UnifiedActivityItem,
@@ -59,7 +60,7 @@ export default function UserProfilePage({
   const username = decodeURIComponent(resolvedParams.username);
 
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-  const [activeTab, setActiveTab] = useState<"profile" | "diary" | "watchlist" | "lists">("profile");
+  const [activeTab, setActiveTab] = useState<"diary" | "watchlist" | "lists">("diary");
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [favoriteAnime, setFavoriteAnime] = useState<AniListAnime[]>([]);
@@ -79,6 +80,7 @@ export default function UserProfilePage({
   });
 
   const [isFavoritesModalOpen, setIsFavoritesModalOpen] = useState(false);
+  const [showAllFavorites, setShowAllFavorites] = useState(false);
   const [activeFavoriteSlot, setActiveFavoriteSlot] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<AniListAnime[]>([]);
@@ -238,9 +240,9 @@ export default function UserProfilePage({
     if (!profile) return;
     const currentFavs = [...(profile.four_favorites || [])];
 
-    if (activeFavoriteSlot !== null && activeFavoriteSlot < 4) {
+    if (activeFavoriteSlot !== null) {
       currentFavs[activeFavoriteSlot] = anime.id;
-    } else if (currentFavs.length < 4) {
+    } else if (!currentFavs.includes(anime.id)) {
       currentFavs.push(anime.id);
     }
 
@@ -275,7 +277,7 @@ export default function UserProfilePage({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 font-mono">
       {/* Archival Profile Header */}
-      <div className="p-6 rounded-2xl bg-[#0D1015] border border-white/[0.08] shadow-2xl space-y-6">
+      <div className="p-6 rounded-2xl bg-[#1E252B] border border-[#2C3640] shadow-xl space-y-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
           {/* Avatar & Username */}
           <div className="flex items-center gap-4">
@@ -312,7 +314,7 @@ export default function UserProfilePage({
           </div>
 
           {/* Stats Ledger */}
-          <div className="grid grid-cols-3 gap-4 sm:gap-6 border-t sm:border-t-0 sm:border-l border-white/[0.08] pt-4 sm:pt-0 sm:pl-6 text-center">
+          <div className="grid grid-cols-3 gap-4 sm:gap-6 border-t sm:border-t-0 sm:border-l border-[#2C3640] pt-4 sm:pt-0 sm:pl-6 text-center">
             <div>
               <span className="block text-xl sm:text-2xl font-black text-white">
                 {stats.totalAnime}
@@ -339,122 +341,54 @@ export default function UserProfilePage({
             </div>
           </div>
         </div>
-
-        {/* Mini Rating Histogram */}
-        <div className="pt-4 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-4">
-          <span className="text-[10px] uppercase tracking-widest text-neutral-400 font-bold">
-            HISTOGRAM RATING DISTRIBUTION // RATINGS
-          </span>
-
-          <div className="flex items-end gap-1.5 h-10 w-full sm:w-64">
-            {stats.ratingDistribution.map((item) => {
-              const heightPercent =
-                maxStatCount > 0
-                  ? Math.max((item.count / maxStatCount) * 100, item.count > 0 ? 15 : 4)
-                  : 4;
-              return (
-                <div
-                  key={item.rating}
-                  title={`${item.rating}★: ${item.count}`}
-                  className="flex-1 flex flex-col items-center justify-end h-full"
-                >
-                  <div
-                    style={{ height: `${heightPercent}%` }}
-                    className={`w-full rounded-t-sm transition-all ${
-                      item.count > 0 ? "bg-[#00F59B] shadow-[0_0_6px_rgba(0,245,155,0.4)]" : "bg-white/[0.06]"
-                    }`}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
-      {/* Four Favorites Showcase */}
+      {/* Your Favorites Showcase */}
       <section className="space-y-3">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
           <div className="flex items-center gap-2">
             <Star className="w-3.5 h-3.5 fill-[#00F59B] text-[#00F59B]" />
             <h2 className="text-xs font-bold uppercase tracking-widest text-white">
-              FOUR FAVORITES // TOP 4
+              Your Favorites
             </h2>
           </div>
-          {isOwner && (
+          {(profile?.four_favorites?.length || 0) > 4 && (
             <button
-              onClick={() => {
-                setActiveFavoriteSlot(null);
-                setIsFavoritesModalOpen(true);
-              }}
-              className="text-xs text-[#00F59B] hover:underline"
+              onClick={() => setShowAllFavorites((prev) => !prev)}
+              className="text-xs text-neutral-400 hover:text-[#00F59B] transition-colors"
             >
-              Pin Favorites →
+              {showAllFavorites
+                ? "Show less"
+                : `View all (${profile?.four_favorites?.length})`}
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[0, 1, 2, 3].map((slotIndex) => {
-            const anime = favoriteAnime[slotIndex];
-            if (anime) {
-              return (
+        {favoriteAnime.length === 0 ? (
+          <div className="p-6 text-center text-xs text-neutral-400 bg-[#1E252B] rounded-2xl border border-[#2C3640]">
+            No favorites added yet. Use &ldquo;Add to Favorites&rdquo; when logging an anime.
+          </div>
+        ) : (
+          <div
+            className={
+              showAllFavorites
+                ? "grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4"
+                : "grid grid-cols-2 sm:grid-cols-4 gap-4"
+            }
+          >
+            {(showAllFavorites ? favoriteAnime : favoriteAnime.slice(0, 4)).map(
+              (anime, slotIndex) => (
                 <div key={anime.id} className="relative group">
                   <PosterCard anime={anime} size="lg" rank={slotIndex + 1} />
-                  {isOwner && (
-                    <button
-                      onClick={() => {
-                        setActiveFavoriteSlot(slotIndex);
-                        setIsFavoritesModalOpen(true);
-                      }}
-                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/80 text-white hover:text-[#00F59B] opacity-0 group-hover:opacity-100 transition-opacity z-20 border border-white/20"
-                      title="Replace"
-                    >
-                      <Settings className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                 </div>
-              );
-            }
-
-            return (
-              <div
-                key={slotIndex}
-                onClick={() => {
-                  if (isOwner) {
-                    setActiveFavoriteSlot(slotIndex);
-                    setIsFavoritesModalOpen(true);
-                  }
-                }}
-                className={`aspect-[3/4.2] rounded-xl border-2 border-dashed border-white/[0.08] flex flex-col items-center justify-center gap-2 transition-all ${
-                  isOwner
-                    ? "cursor-pointer hover:border-[#00F59B] hover:bg-white/[0.02]"
-                    : "opacity-40"
-                }`}
-              >
-                <Plus className="w-5 h-5 text-neutral-500" />
-                <span className="text-[10px] font-bold text-neutral-400">
-                  {isOwner ? `SLOT 0${slotIndex + 1}` : "EMPTY"}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+              )
+            )}
+          </div>
+        )}
       </section>
 
       {/* Tabs */}
       <div className="border-b border-white/[0.08] flex items-center gap-2 overflow-x-auto text-xs">
-        <button
-          onClick={() => setActiveTab("profile")}
-          className={`px-4 py-2.5 font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-1.5 ${
-            activeTab === "profile"
-              ? "text-[#00F59B] border-[#00F59B]"
-              : "text-neutral-400 border-transparent hover:text-white"
-          }`}
-        >
-          <User className="w-3.5 h-3.5" />
-          Overview // SUMMARY
-        </button>
-
         <button
           onClick={() => setActiveTab("diary")}
           className={`px-4 py-2.5 font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-1.5 ${
@@ -464,7 +398,7 @@ export default function UserProfilePage({
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
-          Diary // DIARY ({unifiedDiary.length})
+          Diary ({unifiedDiary.length})
         </button>
 
         <button
@@ -476,7 +410,7 @@ export default function UserProfilePage({
           }`}
         >
           <BookmarkCheck className="w-3.5 h-3.5" />
-          Watchlist // WATCHLIST ({watchlistLogs.length})
+          Watchlist ({watchlistLogs.length})
         </button>
 
         <button
@@ -488,69 +422,25 @@ export default function UserProfilePage({
           }`}
         >
           <ListPlus className="w-3.5 h-3.5" />
-          Lists // LISTS ({userLists.length})
+          Lists ({userLists.length})
         </button>
       </div>
-
-      {/* Tab 1: Overview */}
-      {activeTab === "profile" && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
-              RECENT LEDGER ENTRIES // RECENT
-            </h3>
-            <button
-              onClick={() => setActiveTab("diary")}
-              className="text-xs text-[#00F59B] hover:underline"
-            >
-              Full Diary →
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            {logs.slice(0, 6).map((log) => (
-              <div key={log.id} className="relative group">
-                <PosterCard
-                  anime={{
-                    anilist_id: log.anilist_id,
-                    title_romaji: log.anime?.title_romaji || "Anime",
-                    title_en: log.anime?.title_en,
-                    cover_url: log.anime?.cover_url,
-                    format: log.anime?.format,
-                    season_year: log.anime?.season_year,
-                  }}
-                  size="sm"
-                />
-                <div className="mt-1 flex items-center justify-between text-[10px]">
-                  {log.rating && (
-                    <div className="flex items-center gap-1 text-[#00F59B] font-bold">
-                      <Star className="w-3 h-3 fill-[#00F59B]" />
-                      <span>{log.rating.toFixed(1)}</span>
-                    </div>
-                  )}
-                  {log.liked && <Heart className="w-3 h-3 fill-[#FF3B30] text-[#FF3B30]" />}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Tab 2: Chronological Monthly Diary (Series + Episode Logs) */}
       {activeTab === "diary" && (
         <div className="space-y-8">
           {Object.keys(groupedDiary).length === 0 ? (
-            <div className="p-8 text-center text-xs text-neutral-500 bg-[#0D1015] rounded-2xl border border-white/[0.08]">
+            <div className="p-8 text-center text-xs text-neutral-500 bg-[#1E252B] rounded-2xl border border-[#2C3640]">
               No entries logged in your diary yet.
             </div>
           ) : (
             Object.entries(groupedDiary).map(([monthYear, monthItems]) => (
               <div key={monthYear} className="space-y-3">
                 <h3 className="text-xs font-bold text-[#00F59B] uppercase tracking-widest border-b border-white/[0.08] pb-1.5">
-                  {monthYear} // LOGS
+                  {monthYear}
                 </h3>
 
-                <div className="bg-[#0D1015] rounded-2xl border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden shadow-xl">
+                <div className="bg-[#1E252B] rounded-2xl border border-[#2C3640] divide-y divide-white/[0.06] overflow-hidden shadow-xl">
                   {monthItems.map((item) => {
                     const day = new Date(item.watched_date).getDate();
                     const isEpisode = item.type === "episode";
@@ -577,9 +467,22 @@ export default function UserProfilePage({
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
-                                src={thumb || ""}
+                                src={
+                                  item.anime?.cover_url ||
+                                  thumb ||
+                                  "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=300&auto=format&fit=crop&q=80"
+                                }
                                 alt={animeTitle}
-                                className="w-12 h-16 object-cover rounded-lg shadow border border-white/[0.08]"
+                                onError={(e) => {
+                                  const fallback =
+                                    "https://images.unsplash.com/photo-1578632767115-351597cf2477?w=300&auto=format&fit=crop&q=80";
+                                  if (item.anime?.cover_url && e.currentTarget.src !== item.anime.cover_url) {
+                                    e.currentTarget.src = item.anime.cover_url;
+                                  } else if (e.currentTarget.src !== fallback) {
+                                    e.currentTarget.src = fallback;
+                                  }
+                                }}
+                                className="w-12 h-16 object-cover rounded-lg shadow border border-white/[0.08] shrink-0"
                               />
                             </Link>
 
@@ -716,7 +619,7 @@ export default function UserProfilePage({
               <Link
                 key={list.id}
                 href={`/lists/${list.id}`}
-                className="p-5 rounded-2xl bg-[#0D1015] border border-white/[0.08] hover:border-[#00F59B] transition-all space-y-3 block group"
+                className="p-5 rounded-2xl bg-[#1E252B] border border-[#2C3640] hover:border-[#00F59B] transition-all space-y-3 block group"
               >
                 <div className="flex items-start justify-between">
                   <h4 className="text-base font-bold text-white group-hover:text-[#00F59B] transition-colors">
@@ -756,12 +659,12 @@ export default function UserProfilePage({
       {/* Profile Settings Modal */}
       {isSettingsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="bg-[#0D1015] border border-white/[0.12] rounded-2xl p-6 max-w-lg w-full space-y-5 shadow-2xl">
+          <div className="bg-[#1E252B] border border-[#2C3640] rounded-2xl p-6 max-w-lg w-full space-y-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div className="flex items-center gap-2">
                 <Settings className="w-4 h-4 text-[#00F59B]" />
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
-                  ARCHIVIST SETTINGS // PROFILE
+                  ARCHIVIST SETTINGS
                 </h3>
               </div>
               <button
@@ -782,14 +685,10 @@ export default function UserProfilePage({
                   <label className="relative group flex-shrink-0 cursor-pointer">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={
-                        editAvatarUrl ||
-                        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-                      }
+                      src={editAvatarUrl || "/avatars/avatar-1.jpg"}
                       alt="Avatar Preview"
                       onError={(e) => {
-                        e.currentTarget.src =
-                          "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80";
+                        e.currentTarget.src = "/avatars/avatar-1.jpg";
                       }}
                       className="w-16 h-16 rounded-full object-cover border-2 border-[#00F59B] shadow-[0_0_12px_rgba(0,245,155,0.25)] bg-[#1E252B]"
                     />
@@ -850,6 +749,37 @@ export default function UserProfilePage({
                     )}
                   </div>
                 </div>
+
+                {/* Preset Default Avatars */}
+                <div className="pt-2 space-y-2">
+                  <span className="block text-[10px] font-mono text-neutral-400 uppercase tracking-wider">
+                    Choose a Default Avatar
+                  </span>
+                  <div className="grid grid-cols-5 sm:grid-cols-9 gap-2">
+                    {DEFAULT_AVATARS.map((avatarPath) => {
+                      const isSelected = editAvatarUrl === avatarPath;
+                      return (
+                        <button
+                          key={avatarPath}
+                          type="button"
+                          onClick={() => setEditAvatarUrl(avatarPath)}
+                          className={`relative rounded-full overflow-hidden aspect-square border-2 transition-all ${
+                            isSelected
+                              ? "border-[#00F59B] scale-105 shadow-[0_0_10px_rgba(0,245,155,0.4)]"
+                              : "border-white/10 hover:border-white/40"
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={avatarPath}
+                            alt="Default avatar"
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* 2. Username (with unique validation) */}
@@ -887,7 +817,7 @@ export default function UserProfilePage({
                     onChange={(e) => setEditUsername(e.target.value)}
                     maxLength={20}
                     placeholder="unique_username"
-                    className={`w-full bg-[#08090B] border rounded-xl pl-8 pr-3 py-2 text-xs text-white focus:outline-none font-mono ${
+                    className={`w-full bg-[#14181C] border rounded-xl pl-8 pr-3 py-2 text-xs text-white focus:outline-none font-mono ${
                       usernameError
                         ? "border-[#FF453A] focus:border-[#FF453A]"
                         : "border-white/[0.10] focus:border-[#00F59B]"
@@ -903,7 +833,7 @@ export default function UserProfilePage({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-[11px] font-mono font-bold text-neutral-300 uppercase tracking-wider">
-                    CRITIQUE MANIFESTO // BIO
+                    CRITIQUE MANIFESTO
                   </label>
                   <span className="text-[10px] font-mono text-neutral-400">
                     {editBioText.length}/250
@@ -914,7 +844,7 @@ export default function UserProfilePage({
                   maxLength={250}
                   value={editBioText}
                   onChange={(e) => setEditBioText(e.target.value)}
-                  className="w-full bg-[#08090B] border border-white/[0.10] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#00F59B] leading-relaxed resize-none font-sans"
+                  className="w-full bg-[#14181C] border border-white/[0.10] rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#00F59B] leading-relaxed resize-none font-sans"
                   placeholder="Share your cinema philosophy, favorite directors, and review style..."
                 />
               </div>
@@ -943,76 +873,6 @@ export default function UserProfilePage({
                   <span>Save Changes</span>
                 )}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Favorites Selector Modal */}
-      {isFavoritesModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm">
-          <div className="bg-[#0D1015] border border-white/[0.12] rounded-2xl p-5 max-w-lg w-full space-y-4 max-h-[85vh] flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
-                  {activeFavoriteSlot !== null
-                    ? `PIN FAVORITE TO SLOT 0${activeFavoriteSlot + 1}`
-                    : "PIN TO FOUR FAVORITES"}
-                </h3>
-                <span className="text-[10px] text-neutral-400">Search AniList public archive</span>
-              </div>
-              <button
-                onClick={() => setIsFavoritesModalOpen(false)}
-                className="text-neutral-400 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Search title..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                autoFocus
-                className="w-full bg-[#08090B] border border-white/[0.10] rounded-xl pl-9 pr-3 py-2 text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-[#00F59B]"
-              />
-              <Search className="w-4 h-4 text-neutral-500 absolute left-3 top-2.5 pointer-events-none" />
-            </div>
-
-            <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06] space-y-1">
-              {isSearching ? (
-                <div className="p-6 text-center text-xs text-neutral-500">Scanning AniList...</div>
-              ) : searchResults.length === 0 ? (
-                <div className="p-6 text-center text-xs text-neutral-500">
-                  {searchQuery ? "No results found." : "Type a title to search."}
-                </div>
-              ) : (
-                searchResults.map((item) => (
-                  <div
-                    key={item.id}
-                    onClick={() => handleSelectFavorite(item)}
-                    className="p-2 flex items-center gap-3 hover:bg-white/[0.04] cursor-pointer rounded-xl transition-colors"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={item.coverImage?.large}
-                      alt={item.title?.english || item.title?.romaji}
-                      className="w-9 h-12 object-cover rounded-lg shadow"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-bold text-white truncate">
-                        {item.title?.english || item.title?.romaji}
-                      </h4>
-                      <span className="text-[10px] text-neutral-400">
-                        {item.seasonYear || ""} • {item.format || "TV"}
-                      </span>
-                    </div>
-                    <Check className="w-4 h-4 text-[#00F59B]" />
-                  </div>
-                ))
-              )}
             </div>
           </div>
         </div>

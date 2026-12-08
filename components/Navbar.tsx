@@ -19,11 +19,15 @@ import {
   Star,
   Loader2,
   ArrowRight,
+  LogOut,
+  LogIn,
 } from "lucide-react";
-import { getCurrentUser } from "@/lib/koma-store";
+import { getAuthenticatedUser } from "@/lib/koma-store";
+import { createClient } from "@/lib/supabase/client";
 import { searchAnime } from "@/lib/anilist";
 import { Profile, AniListAnime } from "@/types/koma";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AuthModal } from "@/components/AuthModal";
 
 function NavbarContent() {
   const pathname = usePathname();
@@ -33,6 +37,7 @@ function NavbarContent() {
   const [user, setUser] = useState<Profile | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -52,8 +57,35 @@ function NavbarContent() {
   }, [pathname, searchParams]);
 
   useEffect(() => {
-    getCurrentUser().then(setUser);
+    getAuthenticatedUser().then(setUser);
   }, [pathname]);
+
+  useEffect(() => {
+    const handleOpenAuth = () => setAuthModalOpen(true);
+    window.addEventListener("koma:open-auth-modal", handleOpenAuth);
+
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase?.auth.onAuthStateChange(() => {
+      getAuthenticatedUser().then(setUser);
+    }) ?? { data: { subscription: null } };
+
+    return () => {
+      window.removeEventListener("koma:open-auth-modal", handleOpenAuth);
+      subscription?.unsubscribe();
+    };
+  }, []);
+
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setUser(null);
+    setProfileDropdownOpen(false);
+    router.refresh();
+  };
 
   // Live anime search debouncing for navbar
   useEffect(() => {
@@ -279,7 +311,17 @@ function NavbarContent() {
               <span className="hidden sm:inline font-mono">Log</span>
             </Link>
 
-            {/* Profile Dropdown Component */}
+            {/* Profile Dropdown Component or Log In / Join */}
+            {!user ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#00F59B] text-black text-xs font-bold hover:bg-[#00F59B]/90 transition-colors cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Log In / Join</span>
+              </button>
+            ) : (
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
@@ -367,10 +409,19 @@ function NavbarContent() {
                       <DownloadCloud className="w-3.5 h-3.5 text-emerald-400" />
                       <span>Import Anime History</span>
                     </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors border-t border-[#2C3640] mt-1 pt-2"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
                   </div>
                 </div>
               )}
             </div>
+            )}
 
             {/* Dark / Light Mode Toggle (top right, right of profile picture) */}
             <ThemeToggle />
@@ -444,7 +495,12 @@ function NavbarContent() {
             })}
           </div>
         )}
-      </header>
+        <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onSuccess={() => getAuthenticatedUser().then(setUser)}
+      />
+    </header>
 
       {/* Mobile Bottom HUD Navigation Bar */}
       <div className="md:hidden fixed bottom-3 left-4 right-4 z-40 rounded-2xl bg-[#1E252B]/95 backdrop-blur-md border border-[#2C3640] flex justify-around items-center h-14 px-2 shadow-2xl">

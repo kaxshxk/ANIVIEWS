@@ -29,7 +29,7 @@ export const RatingHistogram: React.FC<RatingHistogramProps> = ({
       <div className="flex items-center justify-between mb-4">
         <div>
           <span className="text-[10px] font-mono uppercase tracking-widest text-[#9AB0C2] font-bold block">
-            RATING DISTRIBUTION // COMMUNITY
+            RATING DISTRIBUTION
           </span>
           <div className="flex items-baseline gap-2 mt-1">
             <span className="text-3xl font-mono font-black text-white">

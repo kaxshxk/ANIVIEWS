@@ -326,7 +326,7 @@ export default function EpisodeDetailPage({
 
           <div className="p-4 rounded-2xl bg-[#0D1015] border border-white/[0.08] text-xs space-y-2">
             <span className="text-[10px] uppercase font-bold text-neutral-400 tracking-widest block">
-              EPISODE TELEMETRY // INFO
+              EPISODE TELEMETRY
             </span>
             <div className="flex justify-between text-neutral-300">
               <span className="text-neutral-500">Cut Position</span>

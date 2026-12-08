@@ -85,7 +85,7 @@ export default function HomePage() {
                 <span className="text-4xl font-black font-mono text-white tracking-widest block uppercase">
                   SPOTLIGHT
                 </span>
-                <span className="text-[10px] font-mono text-neutral-400">CUT 001 // FEATURED</span>
+                <span className="text-[10px] font-mono text-neutral-400">CUT 001</span>
               </div>
 
               <div className="relative z-10 max-w-xl space-y-3.5">
@@ -141,7 +141,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#00F59B] flex items-center gap-1">
                     <Quote className="w-3 h-3" />
-                    CINEPHILE DISPATCH // EDITORIAL
+                    CINEPHILE DISPATCH
                   </span>
                   <span className="text-[10px] font-mono text-neutral-400">MAY 2026</span>
                 </div>
@@ -168,7 +168,7 @@ export default function HomePage() {
                 <div className="flex items-center justify-between border-b border-white/[0.06] pb-2">
                   <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-neutral-400 flex items-center gap-1">
                     <TrendingUp className="w-3 h-3 text-[#38BDF8]" />
-                    LEDGER TELEMETRY // STATS
+                    LEDGER TELEMETRY
                   </span>
                   <span className="text-[9px] font-mono text-[#00F59B]">[ LIVE ]</span>
                 </div>
@@ -201,7 +201,7 @@ export default function HomePage() {
             <div className="flex items-center gap-2.5">
               <Sparkles className="w-4 h-4 text-[#00F59B]" />
               <h2 className="text-sm sm:text-base font-black tracking-wider uppercase text-white font-mono">
-                Now Airing // CURRENT SEASON
+                Now Airing
               </h2>
             </div>
             <Link
@@ -238,7 +238,7 @@ export default function HomePage() {
             <div className="flex items-center gap-2.5">
               <Flame className="w-4 h-4 text-[#FF3B30]" />
               <h2 className="text-sm sm:text-base font-black tracking-wider uppercase text-white font-mono">
-                Trending Cuts // TRENDING
+                Trending Cuts
               </h2>
             </div>
             <Link
@@ -267,7 +267,7 @@ export default function HomePage() {
             <div className="flex items-center gap-2.5">
               <Activity className="w-4 h-4 text-[#38BDF8]" />
               <h2 className="text-sm sm:text-base font-black tracking-wider uppercase text-white font-mono">
-                Critical Dispatches // RECENT LOGS (Series & Episode Logs)
+                Critical Dispatches
               </h2>
             </div>
             <span className="text-[10px] font-mono text-neutral-400">UNIFIED SOCIAL LEDGER</span>

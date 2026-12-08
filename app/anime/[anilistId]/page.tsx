@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Star,
   Heart,
@@ -34,6 +34,7 @@ import {
   getEpisodeLogs,
   getAllEpisodesCommunityStats,
   getCurrentUser,
+  getAuthenticatedUser,
   upsertWatchLog,
   deleteWatchLog,
 } from "@/lib/koma-store";
@@ -51,6 +52,7 @@ export default function AnimeDetailPage({
   params: Promise<{ anilistId: string }>;
 }) {
   const resolvedParams = use(params);
+  const router = useRouter();
   const searchParams = useSearchParams();
   const anilistId = parseInt(resolvedParams.anilistId);
 
@@ -99,6 +101,15 @@ export default function AnimeDetailPage({
 
   const [watchlistLoading, setWatchlistLoading] = useState(false);
   const isInWatchlist = userLog?.status === "plan_to_watch";
+
+  const handleOpenSeriesLogModal = async () => {
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      router.push("/login");
+      return;
+    }
+    setIsSeriesLogModalOpen(true);
+  };
 
   const handleToggleWatchlist = async () => {
     if (!anime) return;
@@ -255,10 +266,21 @@ export default function AnimeDetailPage({
     (anime.averageScore ? Number((anime.averageScore / 20).toFixed(1)) : null);
 
   const relations = anime.relations?.edges || [];
-  const streamingEps = anime.streamingEpisodes || [];
+  const nextAiringEp = (
+    anime as { nextAiringEpisode?: { episode?: number | null } | null }
+  ).nextAiringEpisode;
+  const maxFetchedEpisodeNumber = Object.keys(episodesMeta).reduce(
+    (max, key) => Math.max(max, Number(key) || 0),
+    0
+  );
+  const effectiveEpisodeCount = Math.max(
+    anime.episodes || 0,
+    nextAiringEp?.episode ? nextAiringEp.episode - 1 : 0,
+    maxFetchedEpisodeNumber,
+    1
+  );
 
-  // Generate array of 1..totalEpisodes (or streamingEps.length or at least 1)
-  const episodesCount = Math.max(totalEpisodes, streamingEps.length, 1);
+  const episodesCount = effectiveEpisodeCount;
   const episodeNumbers = Array.from({ length: episodesCount }, (_, i) => i + 1);
 
   return (
@@ -384,7 +406,7 @@ export default function AnimeDetailPage({
             <div className="p-4 rounded-2xl bg-[#1E252B] border border-[#2C3640] flex flex-wrap items-center justify-between gap-4 shadow-xl">
               <div>
                 <span className="block text-[10px] font-mono font-bold text-neutral-400 uppercase tracking-widest">
-                  YOUR LEDGER STATUS // PERSONAL LOG
+                  YOUR LEDGER STATUS
                 </span>
                 <div className="mt-1 flex items-center gap-2 font-mono">
                   {userLog ? (
@@ -418,7 +440,7 @@ export default function AnimeDetailPage({
                 )}
 
                 <button
-                  onClick={() => setIsSeriesLogModalOpen(true)}
+                  onClick={handleOpenSeriesLogModal}
                   className="px-5 py-2.5 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_16px_rgba(0,245,155,0.3)] transition-all flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4 stroke-[3]" />
@@ -442,7 +464,7 @@ export default function AnimeDetailPage({
           <div className="p-4 rounded-2xl bg-[#1E252B] border border-[#2C3640] space-y-2.5 font-mono">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#00E054]">
-                SEASONS &amp; ARCS // SERIES TIMELINE
+                SEASONS &amp; ARCS
               </span>
               <span className="text-[10px] text-neutral-400">
                 {segments.length} {segments.length === 1 ? "Segment" : "Segments"}
@@ -460,15 +482,17 @@ export default function AnimeDetailPage({
                       : "bg-white/[0.04] text-neutral-300 border-[#2C3640] hover:border-[#00E054]/40 hover:text-white"
                   }`}
                 >
-                  <span
-                    className={`text-[9px] px-1.5 py-0.5 rounded uppercase ${
-                      seg.kind === "ARC"
-                        ? "bg-purple-500/20 text-purple-300 border border-purple-400/30"
-                        : "bg-white/[0.08] text-neutral-300"
-                    }`}
-                  >
-                    {seg.kind}
-                  </span>
+                  {!seg.label.toLowerCase().includes("season") && (
+                    <span
+                      className={`text-[9px] px-1.5 py-0.5 rounded uppercase ${
+                        seg.kind === "ARC"
+                          ? "bg-purple-500/20 text-purple-300 border border-purple-400/30"
+                          : "bg-white/[0.08] text-neutral-300"
+                      }`}
+                    >
+                      {seg.kind}
+                    </span>
+                  )}
                   <span>{seg.label}</span>
                   {seg.episodes && (
                     <span className="text-[10px] opacity-70 font-normal">({seg.episodes} ep)</span>
@@ -490,7 +514,7 @@ export default function AnimeDetailPage({
             }`}
           >
             <Film className="w-3.5 h-3.5" />
-            <span>Overview // SYNOPSIS</span>
+            <span>Overview</span>
           </button>
 
           {!isMovie && (
@@ -503,7 +527,7 @@ export default function AnimeDetailPage({
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Episodes // EPISODES ({episodesCount})</span>
+              <span>Episodes ({episodesCount})</span>
             </button>
           )}
 
@@ -516,7 +540,7 @@ export default function AnimeDetailPage({
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            <span>Reviews // {isMovie ? "REVIEWS" : "COMPLETE SEASON"} ({communityReviews.length})</span>
+            <span>Reviews ({communityReviews.length})</span>
           </button>
         </div>
 
@@ -527,7 +551,7 @@ export default function AnimeDetailPage({
               {/* Synopsis */}
               <div className="space-y-3">
                 <h2 className="text-xs font-mono font-bold uppercase tracking-widest text-[#00F59B] border-b border-white/[0.08] pb-2">
-                  SYNOPSIS // OVERVIEW
+                  SYNOPSIS
                 </h2>
                 <div
                   className="text-xs sm:text-sm text-neutral-300 leading-relaxed space-y-3 text-justify [text-align-last:left]"
@@ -541,7 +565,7 @@ export default function AnimeDetailPage({
               {relations.length > 0 && (
                 <div className="space-y-4 font-mono">
                   <h2 className="text-xs font-bold uppercase tracking-widest text-neutral-400 border-b border-white/[0.08] pb-2">
-                    FRANCHISE RELATIONS // RELATED
+                    FRANCHISE RELATIONS
                   </h2>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {relations.map((rel, index) => {
@@ -583,7 +607,7 @@ export default function AnimeDetailPage({
 
               <div className="p-5 rounded-2xl bg-[#1E252B] border border-[#2C3640] space-y-3 font-mono text-xs shadow-xl">
                 <h3 className="uppercase tracking-widest font-bold text-neutral-400 text-[10px]">
-                  PRODUCTION BLUEPRINT // DETAILS
+                  PRODUCTION BLUEPRINT
                 </h3>
                 <div className="space-y-2 text-neutral-300 text-[11px] divide-y divide-white/[0.04]">
                   {isMovie ? (
@@ -649,7 +673,7 @@ export default function AnimeDetailPage({
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
               <div>
                 <span className="text-[10px] uppercase font-bold text-[#00F59B] tracking-widest block">
-                  EPISODE-BY-EPISODE LEDGER // SEPARATE EPISODE PAGES
+                  EPISODE-BY-EPISODE LEDGER
                 </span>
                 <p className="text-xs text-neutral-400 mt-0.5">
                   Each episode has its own dedicated rating &amp; review page.{" "}
@@ -783,7 +807,7 @@ export default function AnimeDetailPage({
           <div className="space-y-4 font-mono">
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
               <h2 className="text-xs uppercase tracking-widest font-bold text-neutral-400">
-                SERIES DISPATCHES // REVIEWS ({communityReviews.length})
+                SERIES DISPATCHES ({communityReviews.length})
               </h2>
               <button
                 onClick={() => setIsSeriesLogModalOpen(true)}

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Heart, Repeat, AlertTriangle, Trash2, Check, Film, Calendar, Hash } from "lucide-react";
 import { HalfStarRating } from "./HalfStarRating";
 import { AniListAnime, WatchStatus, WatchLog } from "@/types/koma";
-import { upsertWatchLog, deleteWatchLog, getAnimeUserLog } from "@/lib/koma-store";
+import { upsertWatchLog, deleteWatchLog, getAnimeUserLog, getCurrentUser, getAuthenticatedUser, updateProfile } from "@/lib/koma-store";
 
 interface LogModalProps {
   anime: AniListAnime;
@@ -33,11 +33,19 @@ export const LogModal: React.FC<LogModalProps> = ({
   const [reviewText, setReviewText] = useState<string>("");
   const [hasSpoilers, setHasSpoilers] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [isFavorite, setIsFavorite] = useState<boolean>(false);
+  const [favoriteLoading, setFavoriteLoading] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) return;
 
     let isMounted = true;
+    getCurrentUser().then((user) => {
+      if (isMounted) {
+        setIsFavorite(Boolean(user?.four_favorites?.includes(anime.id)));
+      }
+    });
+
     getAnimeUserLog(anime.id).then((log) => {
       if (!isMounted) return;
       if (log) {
@@ -73,6 +81,11 @@ export const LogModal: React.FC<LogModalProps> = ({
   const totalEpisodes = anime.episodes || 0;
 
   const handleSave = async () => {
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
     try {
       setIsSaving(true);
       const saved = await upsertWatchLog(
@@ -139,7 +152,7 @@ export const LogModal: React.FC<LogModalProps> = ({
             <div className="overflow-hidden space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="text-[9px] font-mono font-bold tracking-widest uppercase text-[#00E054] px-1.5 py-0.5 rounded bg-[#00E054]/10 border border-[#00E054]/30">
-                  {existingLogId ? "[ LOG ENTRY // UPDATE ]" : "[ CUT SHEET // LOG ]"}
+                  {existingLogId ? "[ LOG ENTRY ]" : "[ CUT SHEET ]"}
                 </span>
                 <span className="text-[10px] font-mono text-[#9AB0C2]">
                   ID: #{anime.id}
@@ -168,7 +181,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
-                Watch Status // STATUS
+                Watch Status
               </label>
               <select
                 value={status}
@@ -185,7 +198,7 @@ export const LogModal: React.FC<LogModalProps> = ({
 
             <div>
               <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
-                Log Date // DATE
+                Log Date
               </label>
               <input
                 type="date"
@@ -200,7 +213,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           <div className="p-3.5 rounded-xl bg-[#14181C] border border-[#2C3640] space-y-2">
             <div className="flex justify-between items-center">
               <span className="text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest">
-                Episode Counter // EPISODES
+                Episode Counter
               </span>
               <span className="text-xs font-mono text-[#9AB0C2]">
                 {episodesWatched} / {totalEpisodes > 0 ? totalEpisodes : "—"} eps
@@ -248,12 +261,9 @@ export const LogModal: React.FC<LogModalProps> = ({
             </div>
           </div>
 
-          {/* Star Rating & Like / Rewatch */}
+          {/* Rating & Favorites / Rewatch */}
           <div className="p-4 rounded-xl bg-[#14181C] border border-[#2C3640] flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-2">
-                Star Rating // RATING (0.5 - 5.0)
-              </span>
               <HalfStarRating
                 rating={rating}
                 onChange={(val) => setRating(val)}
@@ -263,18 +273,39 @@ export const LogModal: React.FC<LogModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5">
-              {/* Liked Heart */}
+              {/* Add / Added to Favorites */}
               <button
                 type="button"
-                onClick={() => setLiked(!liked)}
+                disabled={favoriteLoading}
+                onClick={async () => {
+                  setFavoriteLoading(true);
+                  try {
+                    const user = await getAuthenticatedUser();
+                    if (!user) {
+                      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+                      return;
+                    }
+                    const currentFavs = user?.four_favorites || [];
+                    const nextFavs = isFavorite
+                      ? currentFavs.filter((id) => id !== anime.id)
+                      : [...currentFavs.filter((id) => id !== anime.id), anime.id];
+                    await updateProfile({ four_favorites: nextFavs });
+                    setIsFavorite(!isFavorite);
+                    setLiked(!isFavorite);
+                  } catch (err) {
+                    console.error("Failed to update favorites:", err);
+                  } finally {
+                    setFavoriteLoading(false);
+                  }
+                }}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-all border ${
-                  liked
+                  isFavorite
                     ? "bg-[#FF4757]/20 text-[#FF4757] border-[#FF4757]/50 shadow-[0_0_12px_rgba(255,71,87,0.3)]"
                     : "bg-white/[0.03] text-[#9AB0C2] border-[#2C3640] hover:text-white"
                 }`}
               >
-                <Heart className={`w-3.5 h-3.5 ${liked ? "fill-[#FF4757] text-[#FF4757]" : ""}`} />
-                <span>{liked ? "Liked" : "Like"}</span>
+                <Heart className={`w-3.5 h-3.5 ${isFavorite ? "fill-[#FF4757] text-[#FF4757]" : ""}`} />
+                <span>{isFavorite ? "Added to Favorites" : "Add to Favorites"}</span>
               </button>
 
               {/* Rewatch */}
@@ -297,7 +328,7 @@ export const LogModal: React.FC<LogModalProps> = ({
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
               <label className="text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest">
-                Editorial Review // REVIEW
+                Editorial Review
               </label>
               <span className="text-[10px] font-mono text-[#677B8C]">Supports Markdown</span>
             </div>
@@ -320,7 +351,7 @@ export const LogModal: React.FC<LogModalProps> = ({
             />
             <span className="flex items-center gap-1 font-mono text-[11px] text-amber-400">
               <AlertTriangle className="w-3.5 h-3.5" />
-              [ REDACTION REQUIRED // Contains Spoilers ]
+              [ Contains Spoilers ]
             </span>
           </label>
         </div>

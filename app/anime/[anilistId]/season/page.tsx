@@ -167,7 +167,7 @@ export default function SeasonRatingPage({
       {!isMovie && segments.length > 1 && (
         <div className="space-y-2">
           <span className="block text-[10px] font-bold uppercase tracking-widest text-neutral-400">
-            SEASONS &amp; ARCS // SELECT COMPLETE SEASON TO RATE
+            SEASONS &amp; ARCS
           </span>
           <div className="flex flex-wrap gap-2">
             {segments.map((seg) => (
@@ -180,9 +180,11 @@ export default function SeasonRatingPage({
                     : "bg-[#1E252B] text-neutral-300 border-[#2C3640] hover:border-[#00E054]/40"
                 }`}
               >
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/30 text-neutral-300 uppercase">
-                  {seg.kind}
-                </span>
+                {!seg.label.toLowerCase().includes("season") && (
+                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/30 text-neutral-300 uppercase">
+                    {seg.kind}
+                  </span>
+                )}
                 <span>{seg.label}</span>
                 {seg.episodes && (
                   <span className="text-[10px] opacity-70">({seg.episodes} ep)</span>

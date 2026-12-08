@@ -126,7 +126,7 @@ export default function ListsPage() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#2C3640] pb-6">
         <div>
           <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#00E054] px-2.5 py-1 rounded bg-[#00E054]/10 border border-[#00E054]/30 shadow-[0_0_10px_rgba(0,224,84,0.15)]">
-            [ CURATED ARCHIVES // LISTS ]
+            [ CURATED ARCHIVES ]
           </span>
           <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight mt-2">
             Curated Anime Ledgers
@@ -224,7 +224,7 @@ export default function ListsPage() {
               <div className="flex items-center gap-2">
                 <ListPlus className="w-5 h-5 text-[#00E054]" />
                 <h3 className="text-base font-mono font-bold text-white uppercase tracking-wider">
-                  CURATE NEW LEDGER // NEW LIST
+                  CURATE NEW LEDGER
                 </h3>
               </div>
               <button

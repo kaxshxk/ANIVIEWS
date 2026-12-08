@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
+import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "AniViews — Modern Social Anime Tracking & Diary",
@@ -15,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark h-full antialiased selection:bg-[#00E054] selection:text-black" suppressHydrationWarning>
+    <html lang="en" className={`dark h-full antialiased selection:bg-[#00E054] selection:text-black ${montserrat.variable}`} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -23,21 +30,67 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col bg-[#14181C] text-[#FFFFFF] pb-16 md:pb-0 relative transition-colors duration-300">
+      <body className={`${montserrat.className} min-h-full flex flex-col bg-[#14181C] text-[#FFFFFF] pb-16 md:pb-0 relative transition-colors duration-300`}>
         {/* Procedural 35mm Film Grain & Screen Tone Texture Overlay */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-50 opacity-[0.025] mix-blend-screen bg-repeat select-none"
-          style={{
-            backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")`,
-          }}
-        />
+        {/* Light Mode: Small Birds Flying in a Circle */}
+        <div aria-hidden="true" className="koma-birds-layer pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none">
+          {[
+            { top: "18%", left: "16%", radius: "65px", duration: "16s", delay: "0s" },
+            { top: "18%", left: "16%", radius: "95px", duration: "22s", delay: "-6s" },
+            { top: "28%", left: "78%", radius: "75px", duration: "19s", delay: "-3s" },
+            { top: "28%", left: "78%", radius: "110px", duration: "25s", delay: "-11s" },
+            { top: "68%", left: "26%", radius: "60px", duration: "17s", delay: "-8s" },
+            { top: "64%", left: "72%", radius: "85px", duration: "21s", delay: "-14s" },
+          ].map((bird, i) => (
+            <div
+              key={i}
+              className="absolute"
+              style={{ top: bird.top, left: bird.left }}
+            >
+              <svg
+                viewBox="0 0 24 12"
+                fill="none"
+                className="w-4 h-2.5 text-[#14181C]/40 animate-koma-orbit"
+                style={{
+                  ["--orbit-radius" as string]: bird.radius,
+                  ["--orbit-duration" as string]: bird.duration,
+                  animationDelay: bird.delay,
+                }}
+              >
+                <path
+                  d="M1 8C4.5 3 8.5 3 12 7.5C15.5 3 19.5 3 23 8"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+          ))}
+        </div>
 
-        {/* Ambient Top Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-48 bg-gradient-to-b from-[#00E054]/5 via-transparent to-transparent blur-3xl -z-10"
-        />
+        {/* Dark Mode: Shooting Stars (Grok-style) */}
+        <div aria-hidden="true" className="koma-stars-layer pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none">
+          {[
+            { top: "8%", left: "78%", duration: "5.5s", delay: "0s" },
+            { top: "14%", left: "42%", duration: "7s", delay: "2.2s" },
+            { top: "26%", left: "92%", duration: "6.2s", delay: "4.1s" },
+            { top: "42%", left: "65%", duration: "8s", delay: "1.3s" },
+            { top: "12%", left: "22%", duration: "6.8s", delay: "5.4s" },
+            { top: "55%", left: "88%", duration: "7.5s", delay: "3.3s" },
+          ].map((star, i) => (
+            <div
+              key={i}
+              className="absolute w-28 h-[1.5px] bg-gradient-to-r from-white via-[#ABE0FD]/70 to-transparent opacity-0 animate-koma-shooting-star"
+              style={{
+                top: star.top,
+                left: star.left,
+                ["--star-duration" as string]: star.duration,
+                animationDelay: star.delay,
+              }}
+            />
+          ))}
+        </div>
 
         <Navbar />
         <main className="flex-1">{children}</main>

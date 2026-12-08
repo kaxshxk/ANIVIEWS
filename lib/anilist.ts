@@ -173,11 +173,18 @@ export async function searchAnime(params: {
   };
 }
 
-export async function getAnimeById(id: number): Promise<AniListAnime | null> {
+export async function getAnimeById(
+  id: number
+): Promise<
+  (AniListAnime & { nextAiringEpisode?: { episode?: number | null } | null }) | null
+> {
   const query = `
     query ($id: Int) {
       Media (id: $id, type: ANIME) {
         ${MEDIA_FRAGMENT}
+        nextAiringEpisode {
+          episode
+        }
         streamingEpisodes {
           title
           thumbnail
@@ -399,14 +406,34 @@ const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA", "OVA", "SPECIAL"]);
 function deriveSegmentLabel(
   fullTitle: string,
   baseRootTitle: string,
-  index: number
-): { label: string; kind: "ARC" | "SEASON" } {
+  index: number,
+  currentSeasonNum: number
+): { label: string; kind: "ARC" | "SEASON"; nextSeasonNum: number } {
   const title = fullTitle.trim();
 
   // Check if title specifies an Arc explicitly
   const arcColonMatch = title.match(/:\s*([^:]*\bArc\b.*)$/i);
   if (arcColonMatch) {
-    return { label: arcColonMatch[1].trim(), kind: "ARC" };
+    return { label: arcColonMatch[1].trim(), kind: "ARC", nextSeasonNum: currentSeasonNum };
+  }
+
+  // Match explicit "Season X (Part Y)" anywhere in title
+  const seasonMatch = title.match(/((?:Final\s+)?Season\s*\d*(?:\s*Part\s*\d+)?|\d+(?:st|nd|rd|th)\s+Season(?:\s*Part\s*\d+)?)/i);
+  if (seasonMatch) {
+    const matched = seasonMatch[1].trim();
+    const numMatch = matched.match(/(\d+)/);
+    const parsedSeason = numMatch && !/Part\s*\d+/i.test(matched.slice(0, matched.indexOf(numMatch[1]) + numMatch[1].length))
+      ? parseInt(numMatch[1], 10)
+      : currentSeasonNum;
+    return { label: matched, kind: "SEASON", nextSeasonNum: parsedSeason };
+  }
+
+  // Match standalone "Part Y" (without an explicit Season) -> format as "Season X Part Y"
+  const partOnlyMatch = title.match(/\bPart\s*(\d+)\b/i);
+  if (partOnlyMatch) {
+    const partNum = partOnlyMatch[1];
+    const seasonNum = index === 0 ? 1 : currentSeasonNum;
+    return { label: `Season ${seasonNum} Part ${partNum}`, kind: "SEASON", nextSeasonNum: seasonNum };
   }
 
   // Strip shared prefix from baseRootTitle if present to isolate arc/season suffix
@@ -414,32 +441,25 @@ function deriveSegmentLabel(
   if (cleanBase && title.toLowerCase().startsWith(cleanBase.toLowerCase()) && title.length > cleanBase.length) {
     const suffix = title.slice(cleanBase.length).replace(/^[:\s\-–—]+/, "").trim();
     if (/\bArc\b/i.test(suffix) || /-hen\b/i.test(suffix)) {
-      return { label: suffix, kind: "ARC" };
-    }
-    if (/^(Season\s*\d+|Part\s*\d+|\d+(st|nd|rd|th)\s*Season|Final Season)/i.test(suffix)) {
-      return { label: suffix, kind: "SEASON" };
+      return { label: suffix, kind: "ARC", nextSeasonNum: currentSeasonNum };
     }
     if (suffix.length > 0 && suffix.length <= 48) {
       return {
         label: suffix,
         kind: /\bArc\b/i.test(suffix) ? "ARC" : "SEASON",
+        nextSeasonNum: currentSeasonNum,
       };
     }
-  }
-
-  // Match explicit "Season X (Part Y)" anywhere in title
-  const seasonMatch = title.match(/((?:Final\s+)?Season\s*\d*(?:\s*Part\s*\d+)?|\d+(?:st|nd|rd|th)\s+Season(?:\s*Part\s*\d+)?)/i);
-  if (seasonMatch) {
-    return { label: seasonMatch[1].trim(), kind: "SEASON" };
   }
 
   // Match explicit "... Arc" suffix
   const arcWordsMatch = title.match(/([A-Za-z0-9'’\-\s]{2,45}\bArc)\b/i);
   if (arcWordsMatch) {
-    return { label: arcWordsMatch[1].trim(), kind: "ARC" };
+    return { label: arcWordsMatch[1].trim(), kind: "ARC", nextSeasonNum: currentSeasonNum };
   }
 
-  return { label: `Season ${index + 1}`, kind: "SEASON" };
+  const seasonNum = index === 0 ? 1 : currentSeasonNum + 1;
+  return { label: `Season ${seasonNum}`, kind: "SEASON", nextSeasonNum: seasonNum };
 }
 
 export async function getSeriesSegments(currentAnime: AniListAnime): Promise<SeriesSegment[]> {
@@ -576,9 +596,16 @@ export async function getSeriesSegments(currentAnime: AniListAnime): Promise<Ser
   }
 
   const rootTitle = orderedNodes[0].title.english || orderedNodes[0].title.romaji;
+  let currentSeasonNum = 1;
   const segments: SeriesSegment[] = orderedNodes.map((node, index) => {
     const fullTitle = node.title.english || node.title.romaji;
-    const { label, kind } = deriveSegmentLabel(fullTitle, rootTitle, index);
+    const { label, kind, nextSeasonNum } = deriveSegmentLabel(
+      fullTitle,
+      rootTitle,
+      index,
+      currentSeasonNum
+    );
+    currentSeasonNum = nextSeasonNum;
     return {
       id: node.id,
       label,
@@ -639,63 +666,55 @@ export async function getSeriesEpisodesMetadata(anime: AniListAnime): Promise<Re
     };
   });
 
-  // 2. Fetch real episode names from Jikan API via idMal if available
-  if (anime.idMal) {
-    const cacheKey = `jikan_eps_${anime.idMal}`;
-    const cached = memoryCache.get(cacheKey);
-    let jikanEpisodes: Array<{
-      mal_id: number;
-      title?: string;
-      title_romanji?: string;
-      aired?: string;
-      filler?: boolean;
-      recap?: boolean;
-    }> = [];
+  // 2. Fetch real episode names from internal /api/anime/[anilistId]/episodes route
+  try {
+    const baseUrl =
+      typeof window === "undefined"
+        ? process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+        : "";
+    const params = new URLSearchParams();
+    if (anime.idMal) params.set("idMal", String(anime.idMal));
+    if (anime.episodes) params.set("episodes", String(anime.episodes));
+    const query = params.toString();
+    const res = await fetch(
+      `${baseUrl}/api/anime/${anime.id}/episodes${query ? `?${query}` : ""}`
+    );
 
-    if (cached && Date.now() - cached.timestamp < 10 * 60 * 1000) {
-      jikanEpisodes = cached.data as typeof jikanEpisodes;
-    } else {
-      try {
-        const res = await fetch(`https://api.jikan.moe/v4/anime/${anime.idMal}/episodes?page=1`);
-        if (res.ok) {
-          const json = await res.json();
-          if (Array.isArray(json?.data)) {
-            jikanEpisodes = json.data;
-          }
-          if (json?.pagination?.has_next_page && (anime.episodes || 0) > 100) {
-            const res2 = await fetch(`https://api.jikan.moe/v4/anime/${anime.idMal}/episodes?page=2`);
-            if (res2.ok) {
-              const json2 = await res2.json();
-              if (Array.isArray(json2?.data)) {
-                jikanEpisodes = [...jikanEpisodes, ...json2.data];
-              }
-            }
-          }
-          memoryCache.set(cacheKey, { timestamp: Date.now(), data: jikanEpisodes });
-        }
-      } catch (err) {
-        console.warn("Jikan episode title fetch skipped:", err);
+    if (res.ok) {
+      const json = await res.json();
+      const episodes: Array<{
+        episode_number: number;
+        title?: string;
+        aired?: string | null;
+        filler?: boolean;
+        recap?: boolean;
+      }> = Array.isArray(json?.episodes) ? json.episodes : [];
+
+      for (const ep of episodes) {
+        const epNum = ep.episode_number;
+        if (!epNum) continue;
+        const existing = result[epNum];
+        const realTitle = ep.title?.trim();
+        const existingIsGeneric =
+          !existing?.title || /^Episode\s+\d+$/i.test(existing.title);
+
+        result[epNum] = {
+          number: epNum,
+          title:
+            existingIsGeneric && realTitle
+              ? realTitle
+              : existing?.title || realTitle || `Episode ${epNum}`,
+          thumbnail: existing?.thumbnail,
+          url: existing?.url,
+          site: existing?.site,
+          aired: ep.aired || null,
+          filler: ep.filler,
+          recap: ep.recap,
+        };
       }
     }
-
-    for (const jEp of jikanEpisodes) {
-      const epNum = jEp.mal_id;
-      if (!epNum) continue;
-      const existing = result[epNum];
-      const realTitle = jEp.title?.trim() || jEp.title_romanji?.trim();
-      const existingIsGeneric = !existing?.title || /^Episode\s+\d+$/i.test(existing.title);
-
-      result[epNum] = {
-        number: epNum,
-        title: (existingIsGeneric && realTitle) ? realTitle : (existing?.title || realTitle || `Episode ${epNum}`),
-        thumbnail: existing?.thumbnail,
-        url: existing?.url,
-        site: existing?.site,
-        aired: jEp.aired || null,
-        filler: jEp.filler,
-        recap: jEp.recap,
-      };
-    }
+  } catch (err) {
+    console.warn("Episode metadata fetch skipped:", err);
   }
 
   return result;
