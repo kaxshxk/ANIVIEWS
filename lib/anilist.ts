@@ -210,8 +210,8 @@ export async function searchAnime(params: {
               ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
               : "";
             const year = item.first_air_date
-              ? parseInt(item.first_air_date.slice(0, 4), 10) || undefined
-              : undefined;
+              ? parseInt(item.first_air_date.slice(0, 4), 10) || null
+              : null;
             return {
               id: -item.id,
               title: {
@@ -220,17 +220,21 @@ export async function searchAnime(params: {
                 native: item.original_name || undefined,
               },
               coverImage: {
+                extraLarge: poster,
                 large: poster,
                 medium: poster,
               },
               bannerImage: item.backdrop_path
                 ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}`
-                : undefined,
-              description: item.overview || undefined,
+                : null,
+              description: item.overview || null,
               format: "TV",
+              status: "FINISHED",
+              episodes: null,
+              duration: null,
               seasonYear: year,
               genres: ["Animation"],
-              averageScore: item.vote_average ? Math.round(item.vote_average * 10) : undefined,
+              averageScore: item.vote_average ? Math.round(item.vote_average * 10) : null,
             };
           });
 
@@ -267,8 +271,8 @@ export async function getAnimeById(
         ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
         : "";
       const year = item.first_air_date
-        ? parseInt(item.first_air_date.slice(0, 4), 10) || undefined
-        : undefined;
+        ? parseInt(item.first_air_date.slice(0, 4), 10) || null
+        : null;
 
       const mapped: AniListAnime = {
         id,
@@ -278,25 +282,26 @@ export async function getAnimeById(
           native: item.original_name || undefined,
         },
         coverImage: {
+          extraLarge: poster,
           large: poster,
           medium: poster,
         },
         bannerImage: item.backdrop_path
           ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}`
-          : undefined,
-        description: item.overview || undefined,
+          : null,
+        description: item.overview || null,
         format: "TV",
-        status: item.status || undefined,
-        episodes: item.number_of_episodes || undefined,
+        status: item.status || "FINISHED",
+        episodes: item.number_of_episodes || null,
         duration:
           Array.isArray(item.episode_run_time) && item.episode_run_time.length > 0
             ? item.episode_run_time[0]
-            : undefined,
+            : null,
         seasonYear: year,
         genres: Array.isArray(item.genres)
           ? item.genres.map((g: { name: string }) => g.name)
           : ["Animation"],
-        averageScore: item.vote_average ? Math.round(item.vote_average * 10) : undefined,
+        averageScore: item.vote_average ? Math.round(item.vote_average * 10) : null,
       };
 
       const supabase = createClient();

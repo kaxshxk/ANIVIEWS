@@ -338,8 +338,8 @@ export default function UserProfilePage({
     if (!statusSearchQuery.trim()) return;
     setIsStatusSearching(true);
     try {
-      const results = await searchAnime(statusSearchQuery);
-      setStatusSearchResults(results);
+      const results = await searchAnime({ query: statusSearchQuery });
+      setStatusSearchResults(results.media || []);
     } catch (err) {
       console.error(err);
     } finally {
@@ -367,14 +367,7 @@ export default function UserProfilePage({
           has_spoilers: existing?.has_spoilers ?? false,
           watched_date: existing?.watched_date,
         },
-        {
-          title_romaji: anime.title.romaji,
-          title_en: anime.title.english || undefined,
-          cover_url: anime.coverImage.large,
-          format: anime.format,
-          season_year: anime.seasonYear || undefined,
-          total_episodes: anime.episodes || undefined,
-        }
+        anime
       );
       setLogs((prev) => {
         const filtered = prev.filter((l) => l.anilist_id !== anime.id);
