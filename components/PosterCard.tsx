@@ -68,7 +68,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
   return (
     <div className={`group relative flex flex-col ${sizeClasses[size]} ${className}`}>
       {/* Outer Manga Panel Box */}
-      <div className="relative aspect-[3/4.2] w-full overflow-hidden rounded-xl bg-[#1E252B] border border-[#2C3640] transition-all duration-300 ease-out group-hover:border-[#00E054]/50 group-hover:shadow-[0_12px_32px_-8px_rgba(0,224,84,0.22)] group-hover:-translate-y-1">
+      <div className="relative aspect-[3/4.2] w-full overflow-hidden rounded-none bg-[#1E252B] border border-[#2C3640] transition-all duration-300 ease-out group-hover:border-[#00E054]/50 group-hover:shadow-[0_12px_32px_-8px_rgba(0,224,84,0.22)] group-hover:-translate-y-1">
         <Link href={`/anime/${id}`} className="block w-full h-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

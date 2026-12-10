@@ -9,7 +9,6 @@ import {
   ListPlus,
   DownloadCloud,
   User,
-  Plus,
   Menu,
   X,
   Film,
@@ -62,7 +61,11 @@ function NavbarContent() {
 
   useEffect(() => {
     const handleOpenAuth = () => setAuthModalOpen(true);
+    const handleAuthChanged = () => {
+      getAuthenticatedUser().then(setUser);
+    };
     window.addEventListener("koma:open-auth-modal", handleOpenAuth);
+    window.addEventListener("koma:auth-changed", handleAuthChanged);
 
     const supabase = createClient();
     const {
@@ -73,6 +76,7 @@ function NavbarContent() {
 
     return () => {
       window.removeEventListener("koma:open-auth-modal", handleOpenAuth);
+      window.removeEventListener("koma:auth-changed", handleAuthChanged);
       subscription?.unsubscribe();
     };
   }, []);
@@ -155,15 +159,14 @@ function NavbarContent() {
   return (
     <>
       {/* Top Floating Header */}
-      <header className="sticky top-0 z-40 w-full bg-[#14181C]/90 backdrop-blur-md border-b border-[#2C3640] px-4 sm:px-6 transition-all duration-300">
+      <header className="sticky top-0 z-40 w-full aniviews-header px-4 sm:px-6 transition-all duration-300">
         <div className="max-w-7xl mx-auto h-16 flex items-center justify-between gap-4">
           
           {/* Brand Mark & Desktop Navigation */}
           <div className="flex items-center gap-6 lg:gap-8">
             <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#00E054] shadow-[0_0_12px_#00E054] group-hover:scale-125 transition-transform" />
               <div className="flex items-baseline gap-1.5">
-                <span className="text-xl font-black tracking-widest text-white uppercase group-hover:text-emerald-400 transition-colors">
+                <span className="text-[23px] leading-7 font-black tracking-widest text-white uppercase group-hover:text-emerald-400 transition-colors">
                   ANIVIEWS
                 </span>
               </div>
@@ -177,10 +180,10 @@ function NavbarContent() {
                   <Link
                     key={link.href}
                     href={link.href}
-                    className={`relative px-3 py-1.5 rounded-lg text-xs font-mono font-medium tracking-wide transition-all flex items-center gap-1.5 ${
+                    className={`relative px-3.5 py-1.5 rounded-full text-xs font-mono font-medium tracking-wide transition-all flex items-center gap-1.5 border ${
                       isActive
-                        ? "text-[#00E054] bg-[#1E252B] font-bold shadow-sm"
-                        : "text-[#9AB0C2] hover:text-white hover:bg-white/[0.04]"
+                        ? "text-[#00E054] bg-[#1E252B] border-[#2C3640] font-bold shadow-sm"
+                        : "text-[#9AB0C2] border-transparent hover:text-white hover:bg-[#1E252B] hover:border-[#2C3640]"
                     }`}
                   >
                     <span>{link.label}</span>
@@ -197,8 +200,8 @@ function NavbarContent() {
           <div className="flex items-center gap-3">
             
             {/* Live Search Form with Popover Dropdown */}
-            <div className="relative hidden sm:block w-48 lg:w-64" ref={searchContainerRef}>
-              <form onSubmit={handleSearchSubmit}>
+            <div className="relative hidden sm:block w-64 lg:w-80 xl:w-96" ref={searchContainerRef}>
+              <form onSubmit={handleSearchSubmit} className="relative">
                 <input
                   type="text"
                   placeholder="Search catalog..."
@@ -210,10 +213,10 @@ function NavbarContent() {
                     setSearchQuery(e.target.value);
                     setSearchDropdownOpen(true);
                   }}
-                  className="w-full bg-[#1E252B] border border-[#2C3640] rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder-[#677B8C] focus:outline-none focus:border-[#00E054] focus:ring-1 focus:ring-[#00E054]/30 transition-all font-mono"
+                  className="w-full bg-[#1E252B] border border-[#2C3640] rounded-xl pl-9 pr-8 py-1.5 text-xs text-white placeholder-[#677B8C] focus:outline-none focus:border-[#00E054] focus:ring-1 focus:ring-[#00E054]/30 transition-all font-mono"
                 />
-                <Search className="w-3.5 h-3.5 text-[#677B8C] absolute left-2.5 top-2.5 pointer-events-none" />
-                {searchQuery ? (
+                <Search className="w-3.5 h-3.5 text-[#677B8C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {searchQuery && (
                   <button
                     type="button"
                     onClick={() => {
@@ -222,14 +225,10 @@ function NavbarContent() {
                       setSearchDropdownOpen(false);
                       if (pathname === "/search") router.push("/search");
                     }}
-                    className="absolute right-2 top-2 text-[#677B8C] hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#677B8C] hover:text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
-                ) : (
-                  <span className="absolute right-2 top-2 text-[9px] font-mono text-[#677B8C] border border-[#2C3640] px-1 rounded bg-black/40 pointer-events-none">
-                    /
-                  </span>
                 )}
               </form>
 
@@ -302,15 +301,6 @@ function NavbarContent() {
               )}
             </div>
 
-            {/* Tactile + Log Button */}
-            <Link
-              href="/search"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#00E054] hover:bg-[#00F55C] text-black text-xs font-bold uppercase tracking-wider rounded-lg shadow-[0_0_14px_rgba(0,224,84,0.3)] transition-all hover:scale-105 active:scale-95 shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5 stroke-[3]" />
-              <span className="hidden sm:inline font-mono">Log</span>
-            </Link>
-
             {/* Profile Dropdown Component or Log In / Join */}
             {!user ? (
               <button
@@ -336,7 +326,6 @@ function NavbarContent() {
                     alt={user?.username || "user"}
                     className="w-full h-full object-cover"
                   />
-                  <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-[#00E054] ring-1 ring-[#14181C]" />
                 </div>
                 <span className="hidden lg:inline text-xs font-mono font-semibold text-[#9AB0C2] group-hover:text-white max-w-[90px] truncate">
                   {user?.username ? `@${user.username}` : "Profile"}
@@ -449,7 +438,7 @@ function NavbarContent() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-[#1E252B] border border-[#2C3640] rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-[#677B8C] focus:outline-none focus:border-[#00E054] font-mono"
               />
-              <Search className="w-4 h-4 text-[#677B8C] absolute left-3 top-2.5 pointer-events-none" />
+              <Search className="w-4 h-4 text-[#677B8C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </form>
 
             {/* Profile Bar in Mobile Menu */}
@@ -542,7 +531,7 @@ function NavbarContent() {
 
 export const Navbar: React.FC = () => {
   return (
-    <React.Suspense fallback={<header className="sticky top-0 z-40 w-full bg-[#14181C]/90 backdrop-blur-md border-b border-[#2C3640] px-4 sm:px-6 h-16" />}>
+    <React.Suspense fallback={<header className="sticky top-0 z-40 w-full aniviews-header px-4 sm:px-6 h-16" />}>
       <NavbarContent />
     </React.Suspense>
   );

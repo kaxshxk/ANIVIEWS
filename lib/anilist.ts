@@ -1,4 +1,5 @@
 import { AniListAnime } from "@/types/koma";
+import { supabase } from "./supabase";
 
 const ANILIST_API_URL = process.env.NEXT_PUBLIC_ANILIST_API_URL || "https://graphql.anilist.co";
 
@@ -167,8 +168,84 @@ export async function searchAnime(params: {
     variables
   );
 
+  const anilistMedia = data.Page.media || [];
+
+  if (search && search.trim() && process.env.NEXT_PUBLIC_TMDB_API_KEY) {
+    try {
+      const tmdbRes = await fetch(
+        `https://api.themoviedb.org/3/search/tv?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}&query=${encodeURIComponent(search.trim())}`
+      );
+      if (tmdbRes.ok) {
+        const tmdbJson = await tmdbRes.json();
+        const existingTitles = new Set(
+          anilistMedia.flatMap((m) =>
+            [m.title.romaji, m.title.english]
+              .filter(Boolean)
+              .map((t) => t!.trim().toLowerCase())
+          )
+        );
+        const tmdbResults = (tmdbJson?.results || []) as Array<{
+          id: number;
+          name?: string;
+          original_name?: string;
+          overview?: string;
+          poster_path?: string | null;
+          backdrop_path?: string | null;
+          first_air_date?: string;
+          genre_ids?: number[];
+          vote_average?: number;
+        }>;
+
+        const mappedTmdb: AniListAnime[] = tmdbResults
+          .filter((item) => {
+            if (!Array.isArray(item.genre_ids) || !item.genre_ids.includes(16)) {
+              return false;
+            }
+            const name = (item.name || item.original_name || "").trim().toLowerCase();
+            return name && !existingTitles.has(name);
+          })
+          .map((item) => {
+            const title = item.name || item.original_name || "Unknown";
+            const poster = item.poster_path
+              ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+              : "";
+            const year = item.first_air_date
+              ? parseInt(item.first_air_date.slice(0, 4), 10) || undefined
+              : undefined;
+            return {
+              id: -item.id,
+              title: {
+                romaji: item.original_name || title,
+                english: title,
+                native: item.original_name || undefined,
+              },
+              coverImage: {
+                large: poster,
+                medium: poster,
+              },
+              bannerImage: item.backdrop_path
+                ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}`
+                : undefined,
+              description: item.overview || undefined,
+              format: "TV",
+              seasonYear: year,
+              genres: ["Animation"],
+              averageScore: item.vote_average ? Math.round(item.vote_average * 10) : undefined,
+            };
+          });
+
+        return {
+          media: [...anilistMedia, ...mappedTmdb],
+          pageInfo: data.Page.pageInfo,
+        };
+      }
+    } catch (err) {
+      console.warn("TMDB search fallback failed:", err);
+    }
+  }
+
   return {
-    media: data.Page.media || [],
+    media: anilistMedia,
     pageInfo: data.Page.pageInfo,
   };
 }
@@ -178,6 +255,71 @@ export async function getAnimeById(
 ): Promise<
   (AniListAnime & { nextAiringEpisode?: { episode?: number | null } | null }) | null
 > {
+  if (id < 0) {
+    try {
+      const tmdbRes = await fetch(
+        `https://api.themoviedb.org/3/tv/${Math.abs(id)}?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}`
+      );
+      if (!tmdbRes.ok) return null;
+      const item = await tmdbRes.json();
+      const title = item.name || item.original_name || "Unknown";
+      const poster = item.poster_path
+        ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+        : "";
+      const year = item.first_air_date
+        ? parseInt(item.first_air_date.slice(0, 4), 10) || undefined
+        : undefined;
+
+      const mapped: AniListAnime = {
+        id,
+        title: {
+          romaji: item.original_name || title,
+          english: title,
+          native: item.original_name || undefined,
+        },
+        coverImage: {
+          large: poster,
+          medium: poster,
+        },
+        bannerImage: item.backdrop_path
+          ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}`
+          : undefined,
+        description: item.overview || undefined,
+        format: "TV",
+        status: item.status || undefined,
+        episodes: item.number_of_episodes || undefined,
+        duration:
+          Array.isArray(item.episode_run_time) && item.episode_run_time.length > 0
+            ? item.episode_run_time[0]
+            : undefined,
+        seasonYear: year,
+        genres: Array.isArray(item.genres)
+          ? item.genres.map((g: { name: string }) => g.name)
+          : ["Animation"],
+        averageScore: item.vote_average ? Math.round(item.vote_average * 10) : undefined,
+      };
+
+      if (supabase) {
+        await supabase.from("anime_cache").upsert(
+          {
+            anilist_id: id,
+            title_romaji: mapped.title.romaji,
+            title_en: mapped.title.english || null,
+            cover_url: poster || null,
+            format: mapped.format || "TV",
+            season_year: year || null,
+            total_episodes: mapped.episodes || null,
+          },
+          { onConflict: "anilist_id" }
+        );
+      }
+
+      return mapped;
+    } catch (err) {
+      console.error("Error fetching TMDB anime by id:", id, err);
+      return null;
+    }
+  }
   const query = `
     query ($id: Int) {
       Media (id: $id, type: ANIME) {
@@ -445,15 +587,20 @@ interface MinimalChainNode {
   };
 }
 
-const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA", "OVA", "SPECIAL"]);
+const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA", "SPECIAL", "MOVIE"]);
 
 function deriveSegmentLabel(
   fullTitle: string,
+  format: string,
   baseRootTitle: string,
-  index: number,
   currentSeasonNum: number
 ): { label: string; kind: "ARC" | "SEASON"; nextSeasonNum: number } {
   const title = fullTitle.trim();
+  const fmt = (format || "").toUpperCase();
+
+  if (fmt === "MOVIE") {
+    return { label: "Movie", kind: "SEASON", nextSeasonNum: currentSeasonNum };
+  }
 
   // Check if title specifies an Arc explicitly
   const arcColonMatch = title.match(/:\s*([^:]*\bArc\b.*)$/i);
@@ -461,22 +608,48 @@ function deriveSegmentLabel(
     return { label: arcColonMatch[1].trim(), kind: "ARC", nextSeasonNum: currentSeasonNum };
   }
 
-  // Match explicit "Season X (Part Y)" anywhere in title
-  const seasonMatch = title.match(/((?:Final\s+)?Season\s*\d*(?:\s*Part\s*\d+)?|\d+(?:st|nd|rd|th)\s+Season(?:\s*Part\s*\d+)?)/i);
-  if (seasonMatch) {
-    const matched = seasonMatch[1].trim();
-    const numMatch = matched.match(/(\d+)/);
-    const parsedSeason = numMatch && !/Part\s*\d+/i.test(matched.slice(0, matched.indexOf(numMatch[1]) + numMatch[1].length))
-      ? parseInt(numMatch[1], 10)
-      : currentSeasonNum;
-    return { label: matched, kind: "SEASON", nextSeasonNum: parsedSeason };
+  // Match "Final Season" with optional Part N or Special N
+  if (/Final\s+Season/i.test(title)) {
+    const partMatch = title.match(/\bPart\s*(\d+)\b/i);
+    const specialMatch = title.match(/\bSpecial\s*(\d+)\b/i);
+    const nextSeason = Math.max(1, currentSeasonNum);
+    if (partMatch) {
+      return { label: `Final Season Part ${partMatch[1]}`, kind: "SEASON", nextSeasonNum: nextSeason };
+    }
+    if (specialMatch) {
+      return { label: `Final Season Special ${specialMatch[1]}`, kind: "SEASON", nextSeasonNum: nextSeason };
+    }
+    return { label: "Final Season", kind: "SEASON", nextSeasonNum: nextSeason };
+  }
+
+  // Match explicit "Season X (Part Y)" or "Xth Season (Part Y)" anywhere in title
+  const seasonNumMatch = title.match(/\bSeason\s*(\d+)(?:\s*Part\s*(\d+))?/i);
+  if (seasonNumMatch) {
+    const sNum = parseInt(seasonNumMatch[1], 10);
+    const pNum = seasonNumMatch[2];
+    return {
+      label: pNum ? `Season ${sNum} Part ${pNum}` : `Season ${sNum}`,
+      kind: "SEASON",
+      nextSeasonNum: sNum,
+    };
+  }
+
+  const ordinalSeasonMatch = title.match(/\b(\d+)(?:st|nd|rd|th)\s+Season(?:\s*Part\s*(\d+))?/i);
+  if (ordinalSeasonMatch) {
+    const sNum = parseInt(ordinalSeasonMatch[1], 10);
+    const pNum = ordinalSeasonMatch[2];
+    return {
+      label: pNum ? `Season ${sNum} Part ${pNum}` : `Season ${sNum}`,
+      kind: "SEASON",
+      nextSeasonNum: sNum,
+    };
   }
 
   // Match standalone "Part Y" (without an explicit Season) -> format as "Season X Part Y"
   const partOnlyMatch = title.match(/\bPart\s*(\d+)\b/i);
   if (partOnlyMatch) {
     const partNum = partOnlyMatch[1];
-    const seasonNum = index === 0 ? 1 : currentSeasonNum;
+    const seasonNum = Math.max(1, currentSeasonNum);
     return { label: `Season ${seasonNum} Part ${partNum}`, kind: "SEASON", nextSeasonNum: seasonNum };
   }
 
@@ -487,12 +660,8 @@ function deriveSegmentLabel(
     if (/\bArc\b/i.test(suffix) || /-hen\b/i.test(suffix)) {
       return { label: suffix, kind: "ARC", nextSeasonNum: currentSeasonNum };
     }
-    if (suffix.length > 0 && suffix.length <= 48) {
-      return {
-        label: suffix,
-        kind: /\bArc\b/i.test(suffix) ? "ARC" : "SEASON",
-        nextSeasonNum: currentSeasonNum,
-      };
+    if (suffix.length > 0 && suffix.length <= 48 && fmt === "SPECIAL") {
+      return { label: suffix, kind: "SEASON", nextSeasonNum: currentSeasonNum };
     }
   }
 
@@ -502,7 +671,11 @@ function deriveSegmentLabel(
     return { label: arcWordsMatch[1].trim(), kind: "ARC", nextSeasonNum: currentSeasonNum };
   }
 
-  const seasonNum = index === 0 ? 1 : currentSeasonNum + 1;
+  if (fmt === "SPECIAL") {
+    return { label: "Special", kind: "SEASON", nextSeasonNum: currentSeasonNum };
+  }
+
+  const seasonNum = currentSeasonNum + 1;
   return { label: `Season ${seasonNum}`, kind: "SEASON", nextSeasonNum: seasonNum };
 }
 
@@ -616,20 +789,27 @@ export async function getSeriesSegments(currentAnime: AniListAnime): Promise<Ser
     }
   }
 
+  const isTvSeries = (currentAnime.format || "").toUpperCase() === "TV";
+  const isAllowedFormat = (fmt?: string | null) => {
+    const upper = (fmt || "").toUpperCase();
+    if (isTvSeries) return upper === "TV" || upper === "TV_SHORT";
+    return SERIES_FORMATS.has(upper);
+  };
+
   const orderedNodes: MinimalChainNode[] = [];
   const added = new Set<number>();
   let curr: number | undefined = headId;
   while (curr && !added.has(curr)) {
     added.add(curr);
     const n = nodesMap.get(curr);
-    if (n && SERIES_FORMATS.has((n.format || "").toUpperCase())) {
+    if (n && isAllowedFormat(n.format)) {
       orderedNodes.push(n);
     }
     curr = prequelTo.get(curr);
   }
 
   for (const n of nodesMap.values()) {
-    if (!added.has(n.id) && SERIES_FORMATS.has((n.format || "").toUpperCase())) {
+    if (!added.has(n.id) && isAllowedFormat(n.format)) {
       added.add(n.id);
       orderedNodes.push(n);
     }
@@ -639,14 +819,17 @@ export async function getSeriesSegments(currentAnime: AniListAnime): Promise<Ser
     return [];
   }
 
-  const rootTitle = orderedNodes[0].title.english || orderedNodes[0].title.romaji;
-  let currentSeasonNum = 1;
-  const segments: SeriesSegment[] = orderedNodes.map((node, index) => {
+  const mainRootNode =
+    orderedNodes.find((n) => ["TV", "TV_SHORT", "ONA"].includes((n.format || "").toUpperCase())) ||
+    orderedNodes[0];
+  const rootTitle = mainRootNode.title.english || mainRootNode.title.romaji;
+  let currentSeasonNum = 0;
+  const segments: SeriesSegment[] = orderedNodes.map((node) => {
     const fullTitle = node.title.english || node.title.romaji;
     const { label, kind, nextSeasonNum } = deriveSegmentLabel(
       fullTitle,
+      node.format,
       rootTitle,
-      index,
       currentSeasonNum
     );
     currentSeasonNum = nextSeasonNum;

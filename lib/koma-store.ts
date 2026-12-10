@@ -511,7 +511,17 @@ export function setStoredProfile(profile: Profile) {
 
 export async function getAuthenticatedUser(): Promise<Profile | null> {
   const supabase = createClient();
-  if (!supabase) return null;
+  if (!supabase) {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("koma_current_user");
+        if (raw) return JSON.parse(raw) as Profile;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -559,6 +569,31 @@ export async function getProfileByUsername(username: string): Promise<Profile | 
   return stored.username.toLowerCase() === clean ? stored : null;
 }
 
+async function attachAnimeCache<T extends { anilist_id: number }>(
+  supabase: NonNullable<ReturnType<typeof createClient>>,
+  rows: T[]
+): Promise<Array<T & { anime?: AnimeCache | null }>> {
+  const ids = Array.from(new Set(rows.map((r) => r.anilist_id).filter(Boolean)));
+  if (ids.length === 0) return rows;
+
+  const { data: cacheRows, error } = await supabase
+    .from("anime_cache")
+    .select("*")
+    .in("anilist_id", ids);
+
+  if (error || !cacheRows) return rows;
+
+  const map = new Map<number, AnimeCache>();
+  for (const row of cacheRows as AnimeCache[]) {
+    map.set(row.anilist_id, row);
+  }
+
+  return rows.map((r) => ({
+    ...r,
+    anime: map.get(r.anilist_id) ?? null,
+  }));
+}
+
 export async function getWatchLogs(filter?: {
   userId?: string;
   anilistId?: number;
@@ -570,8 +605,7 @@ export async function getWatchLogs(filter?: {
       .from("watch_logs")
       .select(`
         *,
-        user:profiles(id, username, avatar_url, bio),
-        anime:anime_cache(*)
+        user:profiles(id, username, avatar_url, bio)
       `)
       .order("watched_date", { ascending: false });
 
@@ -580,8 +614,13 @@ export async function getWatchLogs(filter?: {
     if (filter?.status) query = query.eq("status", filter.status);
 
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
-    return (data ?? []) as WatchLog[];
+    if (error) {
+      if (error.code === "PGRST205" || error.message.includes("schema cache")) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+    return attachAnimeCache(supabase, (data ?? []) as WatchLog[]);
   }
 
   // Fallback to local storage
@@ -604,6 +643,21 @@ export async function getAnimeUserLog(anilistId: number, userId?: string): Promi
   if (!targetUserId) return null;
   const logs = await getWatchLogs({ anilistId, userId: targetUserId });
   return logs[0] || null;
+}
+
+async function upsertAnimeCacheSafe(
+  supabase: NonNullable<ReturnType<typeof createClient>>,
+  rows: Array<AnimeCache & { updated_at: string }>
+) {
+  if (rows.length === 0) return;
+  const { error } = await supabase.from("anime_cache").upsert(rows);
+  if (error) {
+    if (error.code === "42501" || error.code === "PGRST205") {
+      console.warn("anime_cache client upsert skipped:", error.message);
+      return;
+    }
+    throw new Error(error.message);
+  }
 }
 
 export async function upsertWatchLog(
@@ -658,41 +712,45 @@ export async function upsertWatchLog(
 
   const supabase = createClient();
   if (supabase) {
-    const { error: cacheError } = await supabase.from("anime_cache").upsert({
-      anilist_id: animeCacheData.anilist_id,
-      title_en: animeCacheData.title_en,
-      title_romaji: animeCacheData.title_romaji,
-      cover_url: animeCacheData.cover_url,
-      banner_url: animeCacheData.banner_url,
-      format: animeCacheData.format,
-      episodes: animeCacheData.episodes,
-      season_year: animeCacheData.season_year,
-      genres: animeCacheData.genres,
-      cached_avg_rating: animeCacheData.cached_avg_rating,
-      updated_at: now,
-    });
-    if (cacheError) throw new Error(cacheError.message);
+    await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
 
-    const { data: dbLog, error } = await supabase
-      .from("watch_logs")
-      .upsert(
-        {
-          id: newLog.id,
-          user_id: currentUser.id,
-          anilist_id: logInput.anilist_id,
-          status: logInput.status,
-          episodes_watched: logInput.episodes_watched,
-          rating: logInput.rating,
-          liked: logInput.liked,
-          rewatch: logInput.rewatch,
-          review_text: logInput.review_text?.trim() || null,
-          has_spoilers: !!logInput.has_spoilers,
-          watched_date: watchedDate,
-        },
-        { onConflict: "user_id,anilist_id" }
-      )
-      .select()
-      .single();
+    const payload = {
+      user_id: currentUser.id,
+      anilist_id: logInput.anilist_id,
+      status: logInput.status,
+      episodes_watched: logInput.episodes_watched,
+      rating: logInput.rating,
+      liked: logInput.liked,
+      rewatch: logInput.rewatch,
+      review_text: logInput.review_text?.trim() || null,
+      has_spoilers: !!logInput.has_spoilers,
+      watched_date: watchedDate,
+    };
+
+    let existingId = logInput.id;
+    if (!existingId) {
+      const { data: existingRow, error: lookupError } = await supabase
+        .from("watch_logs")
+        .select("id")
+        .eq("user_id", currentUser.id)
+        .eq("anilist_id", logInput.anilist_id)
+        .maybeSingle();
+      if (lookupError) throw new Error(lookupError.message);
+      existingId = existingRow?.id;
+    }
+
+    const { data: dbLog, error } = existingId
+      ? await supabase
+          .from("watch_logs")
+          .update(payload)
+          .eq("id", existingId)
+          .select()
+          .single()
+      : await supabase
+          .from("watch_logs")
+          .insert(payload)
+          .select()
+          .single();
 
     if (error) throw new Error(error.message);
     if (dbLog) {
@@ -745,8 +803,7 @@ export async function getEpisodeLogs(filter?: {
       .from("episode_logs")
       .select(`
         *,
-        user:profiles(id, username, avatar_url, bio),
-        anime:anime_cache(*)
+        user:profiles(id, username, avatar_url, bio)
       `)
       .order("watched_date", { ascending: false });
 
@@ -755,8 +812,13 @@ export async function getEpisodeLogs(filter?: {
     if (filter?.userId) query = query.eq("user_id", filter.userId);
 
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
-    return (data ?? []) as EpisodeLog[];
+    if (error) {
+      if (error.code === "PGRST205" || error.message.includes("schema cache")) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+    return attachAnimeCache(supabase, (data ?? []) as EpisodeLog[]);
   }
 
   let logs = getStoredEpisodeLogs();
@@ -900,24 +962,44 @@ export async function upsertEpisodeLog(
 
   const supabase = createClient();
   if (supabase) {
-    const { data: dbLog, error } = await supabase
-      .from("episode_logs")
-      .upsert(
-        {
-          id: newEpLog.id,
-          user_id: currentUser.id,
-          anilist_id: logInput.anilist_id,
-          episode_number: logInput.episode_number,
-          rating: logInput.rating,
-          liked: logInput.liked,
-          review_text: logInput.review_text?.trim() || null,
-          has_spoilers: !!logInput.has_spoilers,
-          watched_date: watchedDate,
-        },
-        { onConflict: "user_id,anilist_id,episode_number" }
-      )
-      .select()
-      .single();
+    await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
+
+    const payload = {
+      user_id: currentUser.id,
+      anilist_id: logInput.anilist_id,
+      episode_number: logInput.episode_number,
+      rating: logInput.rating,
+      liked: logInput.liked,
+      review_text: logInput.review_text?.trim() || null,
+      has_spoilers: !!logInput.has_spoilers,
+      watched_date: watchedDate,
+    };
+
+    let existingId = logInput.id;
+    if (!existingId) {
+      const { data: existingRow, error: lookupError } = await supabase
+        .from("episode_logs")
+        .select("id")
+        .eq("user_id", currentUser.id)
+        .eq("anilist_id", logInput.anilist_id)
+        .eq("episode_number", logInput.episode_number)
+        .maybeSingle();
+      if (lookupError) throw new Error(lookupError.message);
+      existingId = existingRow?.id;
+    }
+
+    const { data: dbLog, error } = existingId
+      ? await supabase
+          .from("episode_logs")
+          .update(payload)
+          .eq("id", existingId)
+          .select()
+          .single()
+      : await supabase
+          .from("episode_logs")
+          .insert(payload)
+          .select()
+          .single();
 
     if (error) throw new Error(error.message);
     if (dbLog) {
@@ -1392,17 +1474,36 @@ export async function getLists(userId?: string): Promise<CustomList[]> {
     let query = supabase.from("lists").select(`
       *,
       user:profiles(id, username, avatar_url),
-      items:list_items(
-        *,
-        anime:anime_cache(*)
-      )
+      items:list_items(*)
     `).order("created_at", { ascending: false });
 
     if (userId) query = query.eq("user_id", userId);
 
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
-    return (data ?? []) as CustomList[];
+    if (error) {
+      if (error.code === "PGRST205" || error.message.includes("schema cache")) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+
+    const rawLists = (data ?? []) as CustomList[];
+    const allItems = rawLists.flatMap((l) => l.items || []);
+    const enrichedItems = await attachAnimeCache(supabase, allItems);
+    const itemById = new Map(enrichedItems.map((it) => [it.id, it]));
+
+    return rawLists.map((list) => {
+      const items = (list.items || []).map((it) => itemById.get(it.id) || it);
+      return {
+        ...list,
+        items,
+        items_count: items.length,
+        preview_covers: items
+          .slice(0, 5)
+          .map((item) => item.anime?.cover_url)
+          .filter(Boolean) as string[],
+      };
+    });
   }
 
   let lists = getStoredLists();
@@ -1480,6 +1581,16 @@ export async function saveList(listData: {
     const oldIds = (existingItems ?? []).map((row: { id: string }) => row.id);
 
     if (newList.items && newList.items.length > 0) {
+      const animeToCache = newList.items
+        .map((item) => item.anime)
+        .filter((a): a is AnimeCache => Boolean(a && a.anilist_id));
+      if (animeToCache.length > 0) {
+        await upsertAnimeCacheSafe(
+          supabase,
+          animeToCache.map((a) => ({ ...a, updated_at: now }))
+        );
+      }
+
       const { error: insertError } = await supabase.from("list_items").insert(
         newList.items.map((item) => ({
           id: item.id,
@@ -1618,7 +1729,12 @@ export async function getReviewComments(reviewId: string): Promise<ReviewComment
       .eq("review_id", reviewId)
       .order("created_at", { ascending: true });
 
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.code === "PGRST205" || error.message.includes("schema cache")) {
+        return [];
+      }
+      throw new Error(error.message);
+    }
     return (data ?? []) as ReviewComment[];
   }
 

@@ -80,11 +80,17 @@ export default function EpisodeDetailPage({
     });
 
     getUserEpisodeLog(anilistId, episodeNumber).then(setUserLog);
-    getEpisodeLogs({ anilistId, episodeNumber }).then(setEpisodeReviews);
+    getEpisodeLogs({ anilistId, episodeNumber }).then((logs) =>
+      setEpisodeReviews(
+        logs.filter((l) => l.rating !== null || Boolean(l.review_text?.trim()))
+      )
+    );
     getEpisodeCommunityStats(anilistId, episodeNumber).then(setStats);
   };
 
   useEffect(() => {
+    setEpMeta(null);
+    setUserLog(null);
     reloadData();
   }, [anilistId, episodeNumber]);
 

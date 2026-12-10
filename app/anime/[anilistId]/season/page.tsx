@@ -78,7 +78,15 @@ export default function SeasonRatingPage({
     });
 
     getAnimeUserLog(anilistId).then(setUserLog);
-    getWatchLogs({ anilistId }).then(setSeasonReviews);
+    getWatchLogs({ anilistId }).then((logs) =>
+      setSeasonReviews(
+        logs.filter(
+          (l) =>
+            l.status !== "plan_to_watch" &&
+            (l.rating !== null || Boolean(l.review_text?.trim()))
+        )
+      )
+    );
     getCommunityRatingDistribution(anilistId).then(setRatingStats);
   };
 
@@ -180,7 +188,9 @@ export default function SeasonRatingPage({
                     : "bg-[#1E252B] text-neutral-300 border-[#2C3640] hover:border-[#00E054]/40"
                 }`}
               >
-                {!seg.label.toLowerCase().includes("season") && (
+                {!seg.label.toLowerCase().includes("season") &&
+                  seg.label.toLowerCase() !== "movie" &&
+                  seg.label.toLowerCase() !== "special" && (
                   <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/30 text-neutral-300 uppercase">
                     {seg.kind}
                   </span>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   User,
   Heart,
@@ -36,6 +36,7 @@ import {
   isUsernameAvailable,
   getUserUnifiedDiary,
   UnifiedActivityItem,
+  upsertWatchLog,
 } from "@/lib/koma-store";
 import { getAnimeByIds, searchAnime } from "@/lib/anilist";
 import { HalfStarRating } from "@/components/HalfStarRating";
@@ -60,8 +61,32 @@ export default function UserProfilePage({
   const resolvedParams = use(params);
   const username = decodeURIComponent(resolvedParams.username);
 
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const initialTab: "diary" | "watchlist" | "completed" | "watching" | "lists" =
+    tabParam === "watchlist" ||
+    tabParam === "completed" ||
+    tabParam === "watching" ||
+    tabParam === "lists"
+      ? tabParam
+      : "diary";
+
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-  const [activeTab, setActiveTab] = useState<"diary" | "watchlist" | "lists">("diary");
+  const [activeTab, setActiveTab] = useState<
+    "diary" | "watchlist" | "completed" | "watching" | "lists"
+  >(initialTab);
+
+  useEffect(() => {
+    if (
+      tabParam === "diary" ||
+      tabParam === "watchlist" ||
+      tabParam === "completed" ||
+      tabParam === "watching" ||
+      tabParam === "lists"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -87,6 +112,12 @@ export default function UserProfilePage({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<AniListAnime[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+
+  const [statusModalTarget, setStatusModalTarget] = useState<"completed" | "watching" | null>(null);
+  const [statusSearchQuery, setStatusSearchQuery] = useState("");
+  const [statusSearchResults, setStatusSearchResults] = useState<AniListAnime[]>([]);
+  const [isStatusSearching, setIsStatusSearching] = useState(false);
+  const [isAddingStatusAnime, setIsAddingStatusAnime] = useState(false);
 
   const router = useRouter();
 
@@ -138,23 +169,6 @@ export default function UserProfilePage({
         setIsCheckingUsername(false);
       }
     }, 300);
-
-    if (notFound) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
-        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
-        <p className="text-xs text-[#9AB0C2]">
-          No profile exists for <span className="text-white">@{username}</span>.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
-        >
-          Back to Home
-        </Link>
-      </div>
-    );
-  }
 
   return () => clearTimeout(timer);
   }, [editUsername, isSettingsModalOpen, currentUser]);
@@ -228,10 +242,44 @@ export default function UserProfilePage({
       setFavoriteAnime([]);
     }
 
-    getWatchLogs({ userId: p.id }).then(setLogs);
-    getUserUnifiedDiary(p.id).then(setUnifiedDiary);
-    getUserStats(p.id).then(setStats);
-    getLists(p.id).then(setUserLists);
+    getWatchLogs({ userId: p.id })
+      .then(async (fetchedLogs) => {
+        const missingIds = Array.from(
+          new Set(fetchedLogs.filter((l) => !l.anime).map((l) => l.anilist_id))
+        );
+        if (missingIds.length === 0) {
+          setLogs(fetchedLogs);
+          return;
+        }
+        const mediaList = await getAnimeByIds(missingIds);
+        const mediaMap = new Map(mediaList.map((m) => [m.id, m]));
+        setLogs(
+          fetchedLogs.map((l) => {
+            if (l.anime) return l;
+            const m = mediaMap.get(l.anilist_id);
+            if (!m) return l;
+            return {
+              ...l,
+              anime: {
+                anilist_id: m.id,
+                title_en: m.title.english || null,
+                title_romaji: m.title.romaji || "Anime",
+                cover_url: m.coverImage?.large || null,
+                banner_url: m.bannerImage || null,
+                format: m.format || "TV",
+                episodes: m.episodes ?? null,
+                season_year: m.seasonYear ?? null,
+                genres: m.genres || [],
+                cached_avg_rating: m.averageScore ? m.averageScore / 20 : null,
+              },
+            };
+          })
+        );
+      })
+      .catch(console.error);
+    getUserUnifiedDiary(p.id).then(setUnifiedDiary).catch(console.error);
+    getUserStats(p.id).then(setStats).catch(console.error);
+    getLists(p.id).then(setUserLists).catch(console.error);
   };
 
   useEffect(() => {
@@ -252,22 +300,6 @@ export default function UserProfilePage({
         })
         .catch(() => setIsSearching(false));
     }, 300);
-    if (notFound) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
-        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
-        <p className="text-xs text-[#9AB0C2]">
-          No profile exists for <span className="text-white">@{username}</span>.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
-        >
-          Back to Home
-        </Link>
-      </div>
-    );
-  }
 
   return () => clearTimeout(handler);
   }, [searchQuery]);
@@ -298,15 +330,78 @@ export default function UserProfilePage({
 
   const isOwner = currentUser?.username === username;
   const watchlistLogs = logs.filter((l) => l.status === "plan_to_watch");
+  const completedLogs = logs.filter((l) => l.status === "completed");
+  const watchingLogs = logs.filter((l) => l.status === "watching");
 
-  // Group unified diary items by Month Year
-  const groupedDiary = unifiedDiary.reduce((acc, item) => {
-    const date = new Date(item.watched_date);
-    const key = date.toLocaleString("en-US", { month: "long", year: "numeric" });
-    if (!acc[key]) acc[key] = [];
-    acc[key].push(item);
-    return acc;
-  }, {} as Record<string, UnifiedActivityItem[]>);
+  const handleStatusSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusSearchQuery.trim()) return;
+    setIsStatusSearching(true);
+    try {
+      const results = await searchAnime(statusSearchQuery);
+      setStatusSearchResults(results);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsStatusSearching(false);
+    }
+  };
+
+  const handleAddAnimeToStatus = async (anime: AniListAnime) => {
+    if (!statusModalTarget || !isOwner) return;
+    setIsAddingStatusAnime(true);
+    try {
+      const existing = logs.find((l) => l.anilist_id === anime.id);
+      const updated = await upsertWatchLog(
+        {
+          id: existing?.id,
+          anilist_id: anime.id,
+          status: statusModalTarget,
+          episodes_watched:
+            existing?.episodes_watched ??
+            (statusModalTarget === "completed" ? anime.episodes || 0 : 0),
+          rating: existing?.rating ?? null,
+          liked: existing?.liked ?? false,
+          rewatch: existing?.rewatch ?? false,
+          review_text: existing?.review_text ?? null,
+          has_spoilers: existing?.has_spoilers ?? false,
+          watched_date: existing?.watched_date,
+        },
+        {
+          title_romaji: anime.title.romaji,
+          title_en: anime.title.english || undefined,
+          cover_url: anime.coverImage.large,
+          format: anime.format,
+          season_year: anime.seasonYear || undefined,
+          total_episodes: anime.episodes || undefined,
+        }
+      );
+      setLogs((prev) => {
+        const filtered = prev.filter((l) => l.anilist_id !== anime.id);
+        return [updated, ...filtered];
+      });
+      setStatusModalTarget(null);
+      setStatusSearchQuery("");
+      setStatusSearchResults([]);
+    } catch (err) {
+      console.error("Failed to add anime to status:", err);
+    } finally {
+      setIsAddingStatusAnime(false);
+    }
+  };
+
+  // Group unified diary items (only entries with a rating or review text) by Month Year
+  const diaryEntries = unifiedDiary.filter(
+    (item) => item.rating !== null || Boolean(item.review_text?.trim())
+  );
+  const groupedDiary = diaryEntries.reduce((acc, item) => {
+      const [y, m, d] = (item.watched_date || "").split("-").map(Number);
+      const date = y && m && d ? new Date(y, m - 1, d) : new Date(item.watched_date);
+      const key = date.toLocaleString("en-US", { month: "long", year: "numeric" });
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(item);
+      return acc;
+    }, {} as Record<string, UnifiedActivityItem[]>);
 
   const maxStatCount = Math.max(...stats.ratingDistribution.map((d) => d.count), 1);
 
@@ -367,15 +462,7 @@ export default function UserProfilePage({
           </div>
 
           {/* Stats Ledger */}
-          <div className="grid grid-cols-3 gap-4 sm:gap-6 border-t sm:border-t-0 sm:border-l border-[#2C3640] pt-4 sm:pt-0 sm:pl-6 text-center">
-            <div>
-              <span className="block text-xl sm:text-2xl font-black text-white">
-                {stats.totalAnime}
-              </span>
-              <span className="text-[9px] uppercase font-bold text-neutral-400 tracking-wider">
-                Total Cuts
-              </span>
-            </div>
+          <div className="grid grid-cols-2 gap-4 sm:gap-6 border-t sm:border-t-0 sm:border-l border-[#2C3640] pt-4 sm:pt-0 sm:pl-6 text-center">
             <div>
               <span className="block text-xl sm:text-2xl font-black text-[#00F59B]">
                 {stats.episodesWatched}
@@ -451,7 +538,7 @@ export default function UserProfilePage({
           }`}
         >
           <BookOpen className="w-3.5 h-3.5" />
-          Diary ({unifiedDiary.length})
+          Diary ({diaryEntries.length})
         </button>
 
         <button
@@ -464,6 +551,30 @@ export default function UserProfilePage({
         >
           <BookmarkCheck className="w-3.5 h-3.5" />
           Watchlist ({watchlistLogs.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab("watching")}
+          className={`px-4 py-2.5 font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+            activeTab === "watching"
+              ? "text-[#00F59B] border-[#00F59B]"
+              : "text-neutral-400 border-transparent hover:text-white"
+          }`}
+        >
+          <Tv className="w-3.5 h-3.5" />
+          Currently Watching ({watchingLogs.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab("completed")}
+          className={`px-4 py-2.5 font-bold uppercase tracking-wider transition-colors border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+            activeTab === "completed"
+              ? "text-[#00F59B] border-[#00F59B]"
+              : "text-neutral-400 border-transparent hover:text-white"
+          }`}
+        >
+          <Check className="w-3.5 h-3.5" />
+          Completed ({completedLogs.length})
         </button>
 
         <button
@@ -495,27 +606,11 @@ export default function UserProfilePage({
 
                 <div className="bg-[#1E252B] rounded-2xl border border-[#2C3640] divide-y divide-white/[0.06] overflow-hidden shadow-xl">
                   {monthItems.map((item) => {
-                    const day = new Date(item.watched_date).getDate();
+                    const [, , d] = (item.watched_date || "").split("-").map(Number);
+                    const day = d || new Date(item.watched_date).getDate();
                     const isEpisode = item.type === "episode";
                     const animeTitle = item.anime?.title_en || item.anime?.title_romaji || "Anime";
                     const thumb = item.thumbnail || item.anime?.cover_url;
-
-                    if (notFound) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
-        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
-        <p className="text-xs text-[#9AB0C2]">
-          No profile exists for <span className="text-white">@{username}</span>.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
-        >
-          Back to Home
-        </Link>
-      </div>
-    );
-  }
 
   return (
                       <div
@@ -648,6 +743,98 @@ export default function UserProfilePage({
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
               {watchlistLogs.map((log) => (
+                <PosterCard
+                  key={log.id}
+                  anime={{
+                    anilist_id: log.anilist_id,
+                    title_romaji: log.anime?.title_romaji || "Anime",
+                    title_en: log.anime?.title_en,
+                    cover_url: log.anime?.cover_url,
+                    format: log.anime?.format,
+                    season_year: log.anime?.season_year,
+                  }}
+                  size="md"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 3b: Currently Watching */}
+      {activeTab === "watching" && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="text-xs uppercase tracking-widest text-neutral-400">
+              CURRENTLY WATCHING ANIMES ({watchingLogs.length})
+            </h3>
+            {isOwner && (
+              <button
+                onClick={() => {
+                  setStatusModalTarget("watching");
+                  setStatusSearchQuery("");
+                  setStatusSearchResults([]);
+                }}
+                className="px-3 py-1.5 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-xl flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Anime
+              </button>
+            )}
+          </div>
+          {watchingLogs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-neutral-500 bg-[#0D1015] rounded-2xl border border-white/[0.08]">
+              No anime currently watching.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {watchingLogs.map((log) => (
+                <PosterCard
+                  key={log.id}
+                  anime={{
+                    anilist_id: log.anilist_id,
+                    title_romaji: log.anime?.title_romaji || "Anime",
+                    title_en: log.anime?.title_en,
+                    cover_url: log.anime?.cover_url,
+                    format: log.anime?.format,
+                    season_year: log.anime?.season_year,
+                  }}
+                  size="md"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 3c: Completed */}
+      {activeTab === "completed" && (
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <h3 className="text-xs uppercase tracking-widest text-neutral-400">
+              COMPLETED ANIMES ({completedLogs.length})
+            </h3>
+            {isOwner && (
+              <button
+                onClick={() => {
+                  setStatusModalTarget("completed");
+                  setStatusSearchQuery("");
+                  setStatusSearchResults([]);
+                }}
+                className="px-3 py-1.5 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-xl flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Anime
+              </button>
+            )}
+          </div>
+          {completedLogs.length === 0 ? (
+            <div className="p-8 text-center text-xs text-neutral-500 bg-[#0D1015] rounded-2xl border border-white/[0.08]">
+              No completed anime yet.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+              {completedLogs.map((log) => (
                 <PosterCard
                   key={log.id}
                   anime={{
@@ -828,22 +1015,6 @@ export default function UserProfilePage({
                   <div className="grid grid-cols-5 sm:grid-cols-9 gap-2">
                     {DEFAULT_AVATARS.map((avatarPath) => {
                       const isSelected = editAvatarUrl === avatarPath;
-                      if (notFound) {
-    return (
-      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-4 font-mono">
-        <h1 className="text-xl font-bold text-white">404 // ARCHIVIST NOT FOUND</h1>
-        <p className="text-xs text-[#9AB0C2]">
-          No profile exists for <span className="text-white">@{username}</span>.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#00E054] text-[#14181C] font-bold text-xs hover:bg-[#00F59B] transition-colors"
-        >
-          Back to Home
-        </Link>
-      </div>
-    );
-  }
 
   return (
                         <button
@@ -960,6 +1131,84 @@ export default function UserProfilePage({
                   <span>Save Changes</span>
                 )}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add to Completed / Currently Watching Modal */}
+      {statusModalTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-2xl bg-[#14181C] border border-[#2C3640] shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+            <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+              <h3 className="text-sm font-mono font-bold uppercase tracking-wider text-white">
+                Add to {statusModalTarget === "completed" ? "Completed Animes" : "Currently Watching"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setStatusModalTarget(null)}
+                className="text-neutral-400 hover:text-white transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleStatusSearch} className="p-4 border-b border-white/[0.08] flex gap-2">
+              <input
+                type="text"
+                value={statusSearchQuery}
+                onChange={(e) => setStatusSearchQuery(e.target.value)}
+                placeholder="Search anime title..."
+                className="flex-1 px-3 py-2 rounded-xl bg-[#0D1015] border border-[#2C3640] text-xs font-mono text-white placeholder-neutral-500 focus:outline-none focus:border-[#00F59B]"
+              />
+              <button
+                type="submit"
+                disabled={isStatusSearching}
+                className="px-4 py-2 rounded-xl bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-bold text-xs uppercase tracking-wider disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {isStatusSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                Search
+              </button>
+            </form>
+
+            <div className="p-4 overflow-y-auto space-y-2">
+              {statusSearchResults.length === 0 ? (
+                <p className="text-center text-xs font-mono text-neutral-500 py-6">
+                  {isStatusSearching ? "Searching AniList..." : "Search for an anime to add."}
+                </p>
+              ) : (
+                statusSearchResults.map((anime) => (
+                  <div
+                    key={anime.id}
+                    className="flex items-center justify-between gap-3 p-2 rounded-xl bg-[#0D1015] border border-white/[0.06] hover:border-[#00F59B]/40 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={anime.coverImage.medium || anime.coverImage.large}
+                        alt={anime.title.english || anime.title.romaji}
+                        className="w-10 h-14 object-cover rounded"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {anime.title.english || anime.title.romaji}
+                        </p>
+                        <p className="text-[10px] font-mono text-neutral-400">
+                          {anime.format} {anime.seasonYear ? `• ${anime.seasonYear}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isAddingStatusAnime}
+                      onClick={() => handleAddAnimeToStatus(anime)}
+                      className="px-3 py-1.5 rounded-lg bg-[#00F59B]/15 hover:bg-[#00F59B] text-[#00F59B] hover:text-black border border-[#00F59B]/30 text-[10px] font-mono font-bold uppercase tracking-wider transition-colors shrink-0"
+                    >
+                      Add
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

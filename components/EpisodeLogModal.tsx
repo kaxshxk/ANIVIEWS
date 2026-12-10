@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Heart, AlertTriangle, Trash2, Check, Film, Calendar } from "lucide-react";
 import { HalfStarRating } from "./HalfStarRating";
 import { AniListAnime, EpisodeLog } from "@/types/koma";
-import { upsertEpisodeLog, deleteEpisodeLog, getUserEpisodeLog, getAuthenticatedUser } from "@/lib/koma-store";
+import { upsertEpisodeLog, deleteEpisodeLog, getUserEpisodeLog, getAuthenticatedUser, todayLocal } from "@/lib/koma-store";
 
 interface EpisodeLogModalProps {
   anime: AniListAnime;
@@ -30,9 +30,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
   const [existingLogId, setExistingLogId] = useState<string | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [liked, setLiked] = useState<boolean>(false);
-  const [watchedDate, setWatchedDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
-  );
+  const [watchedDate, setWatchedDate] = useState<string>(todayLocal());
   const [reviewText, setReviewText] = useState<string>("");
   const [hasSpoilers, setHasSpoilers] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -54,7 +52,7 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
         setExistingLogId(null);
         setRating(null);
         setLiked(false);
-        setWatchedDate(new Date().toISOString().split("T")[0]);
+        setWatchedDate(todayLocal());
         setReviewText("");
         setHasSpoilers(false);
       }
@@ -64,6 +62,15 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
       isMounted = false;
     };
   }, [anime.id, episodeNumber, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -120,7 +127,10 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div
         className="relative w-full max-w-lg flex flex-col rounded-2xl bg-[#0D1015] border border-white/[0.12] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#F4F6F8] font-mono"
         onClick={(e) => e.stopPropagation()}
@@ -133,10 +143,10 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
               <img
                 src={thumbnail}
                 alt={displayEpTitle}
-                className="w-16 h-10 object-cover rounded-md border border-white/[0.12]"
+                className="w-24 h-14 object-cover border border-white/[0.12] shrink-0"
               />
             ) : (
-              <div className="w-12 h-10 rounded-md bg-[#141820] border border-white/[0.10] flex items-center justify-center font-bold text-xs text-[#00F59B]">
+              <div className="w-24 h-14 bg-[#141820] border border-white/[0.10] flex items-center justify-center font-bold text-xs text-[#00F59B] shrink-0">
                 EP {episodeNumber}
               </div>
             )}
@@ -176,12 +186,12 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
             />
           </div>
 
-          {/* Half Star Rating & Like */}
-          <div className="p-4 rounded-xl bg-[#08090B] border border-white/[0.08] flex items-center justify-between gap-4">
-            <div>
-              <span className="block text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-2">
-                Episode Rating
-              </span>
+          {/* Half Star Rating */}
+          <div>
+            <label className="block text-[10px] font-bold text-neutral-400 uppercase tracking-widest mb-1.5">
+              Episode Rating
+            </label>
+            <div className="p-4 rounded-xl bg-[#08090B] border border-white/[0.08]">
               <HalfStarRating
                 rating={rating}
                 onChange={(val) => setRating(val)}
@@ -189,19 +199,6 @@ export const EpisodeLogModal: React.FC<EpisodeLogModalProps> = ({
                 showValue={true}
               />
             </div>
-
-            <button
-              type="button"
-              onClick={() => setLiked(!liked)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all border ${
-                liked
-                  ? "bg-[#FF3B30]/20 text-[#FF3B30] border-[#FF3B30]/50 shadow-[0_0_12px_rgba(255,59,48,0.3)]"
-                  : "bg-white/[0.03] text-neutral-400 border-white/[0.08] hover:text-white"
-              }`}
-            >
-              <Heart className={`w-3.5 h-3.5 ${liked ? "fill-[#FF3B30] text-[#FF3B30]" : ""}`} />
-              <span>{liked ? "Liked" : "Like"}</span>
-            </button>
           </div>
 
           {/* Micro Review / Thoughts */}

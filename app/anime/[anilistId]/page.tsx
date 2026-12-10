@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Bookmark,
   BookmarkCheck,
+  ChevronDown,
 } from "lucide-react";
 import {
   getAnimeById,
@@ -44,7 +45,7 @@ import { LogModal } from "@/components/LogModal";
 import { EpisodeLogModal } from "@/components/EpisodeLogModal";
 import { SpoilerReviewText } from "@/components/SpoilerReviewText";
 import { ReviewThread } from "@/components/ReviewThread";
-import { AniListAnime, WatchLog, EpisodeLog, Profile } from "@/types/koma";
+import { AniListAnime, WatchLog, WatchStatus, EpisodeLog, Profile } from "@/types/koma";
 
 export default function AnimeDetailPage({
   params,
@@ -100,6 +101,7 @@ export default function AnimeDetailPage({
   } | null>(null);
 
   const [watchlistLoading, setWatchlistLoading] = useState(false);
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const isInWatchlist = userLog?.status === "plan_to_watch";
 
   const handleOpenSeriesLogModal = async () => {
@@ -109,6 +111,37 @@ export default function AnimeDetailPage({
       return;
     }
     setIsSeriesLogModalOpen(true);
+  };
+
+  const handleStatusChange = async (nextStatus: WatchStatus) => {
+    if (!anime) return;
+    if (!currentUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
+    setWatchlistLoading(true);
+    try {
+      const updated = await upsertWatchLog(
+        {
+          id: userLog?.id,
+          anilist_id: anilistId,
+          status: nextStatus,
+          episodes_watched: userLog?.episodes_watched ?? (nextStatus === "completed" ? anime.episodes || 0 : 0),
+          rating: userLog?.rating ?? null,
+          liked: userLog?.liked ?? false,
+          rewatch: userLog?.rewatch ?? false,
+          review_text: userLog?.review_text ?? null,
+          has_spoilers: userLog?.has_spoilers ?? false,
+          watched_date: userLog?.watched_date,
+        },
+        anime
+      );
+      setUserLog(updated);
+    } catch (err) {
+      console.error("Failed to update watch status:", err);
+    } finally {
+      setWatchlistLoading(false);
+    }
   };
 
   const handleToggleWatchlist = async () => {
@@ -187,32 +220,6 @@ export default function AnimeDetailPage({
         getSeriesSegments(data).then(setSegments);
         getSeriesEpisodesMetadata(data).then((baseMeta) => {
           setEpisodesMeta(baseMeta);
-          const params = new URLSearchParams();
-          if (data.idMal) params.set("idMal", String(data.idMal));
-          if (data.episodes) params.set("episodes", String(data.episodes));
-          fetch(`/api/anime/${anilistId}/episodes?${params.toString()}`)
-            .then((res) => (res.ok ? res.json() : null))
-            .then((json) => {
-              if (!json?.episodes || !Array.isArray(json.episodes)) return;
-              setEpisodesMeta((prev) => {
-                const next = { ...prev };
-                for (const ep of json.episodes) {
-                  const epNum = ep.episode_number;
-                  if (!epNum) continue;
-                  const existing = next[epNum];
-                  next[epNum] = {
-                    ...existing,
-                    number: epNum,
-                    title: ep.title || existing?.title || `Episode ${epNum}`,
-                    aired: ep.aired ?? existing?.aired ?? null,
-                    filler: Boolean(ep.filler),
-                    recap: Boolean(ep.recap),
-                  };
-                }
-                return next;
-              });
-            })
-            .catch((err) => console.warn("Failed to load cached episodes:", err));
         });
       } else {
         setSegments([]);
@@ -221,7 +228,15 @@ export default function AnimeDetailPage({
     });
 
     getAnimeUserLog(anilistId).then(setUserLog);
-    getWatchLogs({ anilistId }).then(setCommunityReviews);
+    getWatchLogs({ anilistId }).then((logs) =>
+      setCommunityReviews(
+        logs.filter(
+          (l) =>
+            l.status !== "plan_to_watch" &&
+            (l.rating !== null || Boolean(l.review_text?.trim()))
+        )
+      )
+    );
     getCommunityRatingDistribution(anilistId).then(setRatingStats);
     getAllEpisodesCommunityStats(anilistId).then(setEpisodesStats);
 
@@ -320,27 +335,13 @@ export default function AnimeDetailPage({
 
   return (
     <div className="min-h-screen">
-      {/* Anamorphic Hero Header - Crisp HD Background */}
-      <div className="relative w-full h-80 sm:h-[420px] overflow-hidden border-b border-white/[0.08] bg-[#0B0E12]">
-        {bannerUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={bannerUrl}
-            alt={titleEnglish || titleRomaji}
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-70"
-          />
-        )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#14181C] via-[#14181C]/45 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#14181C]/90 via-[#14181C]/35 to-transparent" />
-      </div>
-
       {/* Main Container */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-52 sm:-mt-64 relative z-10 space-y-8 pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 relative z-10 space-y-8 pb-20">
         {/* Top Header Row */}
         <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 items-start">
           {/* Poster */}
           <div className="flex-shrink-0 w-48 sm:w-60 space-y-3 mx-auto sm:mx-0">
-            <div className="rounded-2xl overflow-hidden shadow-2xl border-2 border-white/[0.12] bg-[#0D1015]">
+            <div className="overflow-hidden shadow-2xl border-2 border-white/[0.12] bg-[#0D1015]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={coverUrl}
@@ -467,20 +468,77 @@ export default function AnimeDetailPage({
                 {!isMovie && (
                   <Link
                     href={`/anime/${anilistId}/season`}
-                    className="px-4 py-2.5 font-mono font-bold text-xs uppercase tracking-wider rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-neutral-200 hover:text-white border border-[#2C3640] transition-all flex items-center gap-1.5"
+                    className="h-10 min-w-[165px] px-4 font-mono font-bold text-xs uppercase tracking-wider rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-neutral-200 hover:text-white border border-[#2C3640] transition-all flex items-center justify-center gap-1.5"
                   >
                     <Star className="w-3.5 h-3.5 text-[#00E054]" />
                     <span>Season Ratings</span>
                   </Link>
                 )}
 
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Watch Status"
+                    disabled={watchlistLoading}
+                    onClick={() => setStatusMenuOpen((o) => !o)}
+                    className="h-10 min-w-[165px] px-4 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_16px_rgba(0,245,155,0.3)] focus:outline-none cursor-pointer disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
+                  >
+                    <span>
+                      {userLog
+                        ? userLog.status.replace(/_/g, " ")
+                        : "Watch Status"}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+
+                  {statusMenuOpen && (
+                    <>
+                      <div
+                        className="fixed inset-0 z-20"
+                        onClick={() => setStatusMenuOpen(false)}
+                      />
+                      <div className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl bg-[#14181C] border border-[#2C3640] shadow-2xl overflow-hidden py-1">
+                        {(
+                          [
+                            { value: "completed", label: "Completed" },
+                            { value: "watching", label: "Watching" },
+                            { value: "plan_to_watch", label: "Plan to Watch" },
+                            { value: "on_hold", label: "On Hold" },
+                            { value: "dropped", label: "Dropped" },
+                          ] as Array<{ value: WatchStatus; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setStatusMenuOpen(false);
+                              handleStatusChange(opt.value);
+                            }}
+                            className={`w-full px-3 py-2 text-center text-xs font-mono font-bold uppercase tracking-wider transition-colors ${
+                              userLog?.status === opt.value
+                                ? "bg-[#00F59B]/20 text-[#00F59B]"
+                                : "text-white hover:bg-white/[0.08] hover:text-[#00F59B]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+
                 <button
                   onClick={handleOpenSeriesLogModal}
-                  className="px-5 py-2.5 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_16px_rgba(0,245,155,0.3)] transition-all flex items-center gap-1.5"
+                  className="h-10 min-w-[165px] px-4 bg-[#00F59B] hover:bg-[#34fab1] text-black font-mono font-black text-xs uppercase tracking-wider rounded-xl shadow-[0_0_16px_rgba(0,245,155,0.3)] transition-all flex items-center justify-center gap-1.5"
                 >
                   <Plus className="w-4 h-4 stroke-[3]" />
                   <span>
-                    {userLog
+                    {userLog &&
+                    (userLog.rating !== null ||
+                      Boolean(userLog.review_text?.trim()) ||
+                      userLog.liked ||
+                      userLog.rewatch)
                       ? isMovie
                         ? "Update Movie Log"
                         : "Update Series Log"
@@ -517,7 +575,9 @@ export default function AnimeDetailPage({
                       : "bg-white/[0.04] text-neutral-300 border-[#2C3640] hover:border-[#00E054]/40 hover:text-white"
                   }`}
                 >
-                  {!seg.label.toLowerCase().includes("season") && (
+                  {!seg.label.toLowerCase().includes("season") &&
+                    seg.label.toLowerCase() !== "movie" &&
+                    seg.label.toLowerCase() !== "special" && (
                     <span
                       className={`text-[9px] px-1.5 py-0.5 rounded uppercase ${
                         seg.kind === "ARC"
@@ -739,7 +799,7 @@ export default function AnimeDetailPage({
                 return (
                   <div
                     key={epNum}
-                    className="group relative rounded-2xl bg-[#0D1015] border border-white/[0.08] hover:border-[#00F59B] transition-all flex flex-col justify-between overflow-hidden shadow-lg"
+                    className="group relative bg-[#0D1015] border border-white/[0.08] hover:border-[#00F59B] transition-all flex flex-col justify-between overflow-hidden shadow-lg"
                   >
                     {/* Thumbnail & Badges */}
                     <div className="relative aspect-[16/9] w-full overflow-hidden bg-black">

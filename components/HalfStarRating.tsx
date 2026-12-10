@@ -76,7 +76,7 @@ export const HalfStarRating: React.FC<HalfStarRatingProps> = ({
               <Star
                 size={px}
                 strokeWidth={1.5}
-                className="text-white/[0.15] shrink-0 transition-colors"
+                className="text-[var(--star-empty,rgba(255,255,255,0.18))] shrink-0 transition-colors"
                 style={{ width: px, height: px }}
               />
 

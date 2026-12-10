@@ -97,12 +97,23 @@ function padRemainingEpisodes(
 }
 
 async function resolveKitsuId(
+  anilistId: number,
   idMal: number | null,
-  title: string | null
+  anime: Awaited<ReturnType<typeof getAnimeById>>
 ): Promise<string | null> {
+  // 1. Try exact external mappings first (AniList ID, then MAL ID)
+  const mappingLookups: Array<{ site: string; id: number }> = [
+    { site: "anilist/anime", id: anilistId },
+  ];
   if (idMal && !Number.isNaN(idMal)) {
+    mappingLookups.push({ site: "myanimelist/anime", id: idMal });
+  }
+
+  for (const { site, id } of mappingLookups) {
     try {
-      const mappingUrl = `https://kitsu.app/api/edge/mappings?filter[externalSite]=myanimelist/anime&filter[externalId]=${idMal}&include=item`;
+      const mappingUrl = `https://kitsu.app/api/edge/mappings?filter[externalSite]=${encodeURIComponent(
+        site
+      )}&filter[externalId]=${id}&include=item`;
       const res = await fetch(mappingUrl, {
         headers: KITSU_HEADERS,
         next: { revalidate: 3600 },
@@ -117,24 +128,79 @@ async function resolveKitsuId(
         }
       }
     } catch (err) {
-      console.warn("Kitsu mapping lookup failed:", err);
+      console.warn(`Kitsu ${site} mapping lookup failed:`, err);
     }
   }
 
+  // 2. Fallback to title search, but validate against seasonYear & episodeCount
+  //    so Season 2 never accidentally matches Season 1.
+  const title =
+    anime?.title?.english || anime?.title?.romaji || anime?.title?.native || null;
   if (title) {
     try {
       const searchUrl = `https://kitsu.app/api/edge/anime?filter[text]=${encodeURIComponent(
         title
-      )}`;
+      )}&page[limit]=10`;
       const res = await fetch(searchUrl, {
         headers: KITSU_HEADERS,
         next: { revalidate: 3600 },
       });
       if (res.ok) {
         const json = await res.json();
-        const firstId = json?.data?.[0]?.id;
-        if (firstId) {
-          return String(firstId);
+        const candidates: Array<{
+          id: string;
+          attributes?: {
+            startDate?: string | null;
+            episodeCount?: number | null;
+            canonicalTitle?: string | null;
+            titles?: { en?: string; en_jp?: string; en_us?: string };
+          };
+        }> = Array.isArray(json?.data) ? json.data : [];
+
+        const targetYear = anime?.seasonYear ?? null;
+        const targetEps = anime?.episodes ?? null;
+        const normTitle = title.trim().toLowerCase();
+
+        let bestId: string | null = null;
+        let bestScore = -1;
+
+        for (const c of candidates) {
+          const attrs = c.attributes || {};
+          const startYear = attrs.startDate
+            ? parseInt(attrs.startDate.slice(0, 4), 10)
+            : null;
+
+          // If we know the seasonYear and the candidate's year differs by > 1, skip it
+          if (targetYear && startYear && Math.abs(startYear - targetYear) > 1) {
+            continue;
+          }
+
+          let score = 0;
+          if (targetYear && startYear === targetYear) score += 4;
+          if (targetEps && attrs.episodeCount === targetEps) score += 3;
+
+          const candidateTitles = [
+            attrs.canonicalTitle,
+            attrs.titles?.en,
+            attrs.titles?.en_us,
+            attrs.titles?.en_jp,
+          ]
+            .filter(Boolean)
+            .map((t) => t!.trim().toLowerCase());
+
+          if (candidateTitles.includes(normTitle)) score += 5;
+          else if (candidateTitles.some((t) => t.includes(normTitle) || normTitle.includes(t))) {
+            score += 2;
+          }
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestId = String(c.id);
+          }
+        }
+
+        if (bestId && bestScore > 0) {
+          return bestId;
         }
       }
     } catch (err) {
@@ -152,7 +218,7 @@ export async function GET(
   const { anilistId: rawId } = await context.params;
   const anilistId = parseInt(rawId, 10);
 
-  if (Number.isNaN(anilistId) || anilistId <= 0) {
+  if (Number.isNaN(anilistId) || anilistId === 0) {
     return NextResponse.json({ error: "Invalid anilistId" }, { status: 400 });
   }
 
@@ -203,6 +269,66 @@ export async function GET(
     }
   }
 
+  if (anilistId < 0) {
+    try {
+      const tmdbId = Math.abs(anilistId);
+      const apiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY;
+      const showRes = await fetch(
+        `https://api.themoviedb.org/3/tv/${tmdbId}?api_key=${apiKey}`,
+        { next: { revalidate: 3600 } }
+      );
+      if (!showRes.ok) {
+        return NextResponse.json({ episodes: [], cached: false });
+      }
+      const showJson = await showRes.json();
+      const seasonNumbers: number[] = Array.isArray(showJson?.seasons)
+        ? showJson.seasons
+            .map((s: { season_number?: number }) => s.season_number)
+            .filter((n: unknown): n is number => typeof n === "number" && n > 0)
+            .sort((a: number, b: number) => a - b)
+        : [];
+
+      const seasonPayloads = await Promise.all(
+        seasonNumbers.map(async (s) => {
+          const sRes = await fetch(
+            `https://api.themoviedb.org/3/tv/${tmdbId}/season/${s}?api_key=${apiKey}`,
+            { next: { revalidate: 3600 } }
+          );
+          if (!sRes.ok) return [];
+          const sJson = await sRes.json();
+          return Array.isArray(sJson?.episodes) ? sJson.episodes : [];
+        })
+      );
+
+      let flatIndex = 0;
+      const tmdbEpisodes: CachedEpisodeRow[] = seasonPayloads.flat().map(
+        (ep: { name?: string | null; air_date?: string | null }) => {
+          flatIndex += 1;
+          return {
+            anilist_id: anilistId,
+            episode_number: flatIndex,
+            title: ep.name?.trim() || `Episode ${flatIndex}`,
+            title_japanese: null,
+            aired: ep.air_date || null,
+            filler: false,
+            recap: false,
+          };
+        }
+      );
+
+      if (supabase && tmdbEpisodes.length > 0) {
+        await supabase
+          .from("episode_cache")
+          .upsert(tmdbEpisodes, { onConflict: "anilist_id,episode_number" });
+      }
+
+      return NextResponse.json({ episodes: tmdbEpisodes, cached: false });
+    } catch (err) {
+      console.error("TMDB episodes fetch failed:", err);
+      return NextResponse.json({ episodes: [], cached: false });
+    }
+  }
+
   // 2. Seed from AniList streamingEpisodes
   const mergedByEp = new Map<number, CachedEpisodeRow>();
   (anime?.streamingEpisodes || []).forEach((ep, idx) => {
@@ -221,16 +347,19 @@ export async function GET(
 
   // 3. Resolve kitsuId and paginate Kitsu episodes
   const idMal = anime?.idMal ?? null;
-  const animeTitle =
-    anime?.title?.english || anime?.title?.romaji || anime?.title?.native || null;
-  const kitsuId = await resolveKitsuId(idMal, animeTitle);
+  const kitsuId = await resolveKitsuId(anilistId, idMal, anime);
 
   if (kitsuId) {
     let offset = 0;
     const limit = 20;
     let hasNext = true;
+    let pageCount = 0;
+    const MAX_KITSU_PAGES = 10;
+    const startTime = Date.now();
+    const MAX_KITSU_MS = 5000;
 
-    while (hasNext) {
+    while (hasNext && pageCount < MAX_KITSU_PAGES && Date.now() - startTime < MAX_KITSU_MS) {
+      pageCount++;
       try {
         const url = `https://kitsu.app/api/edge/anime/${kitsuId}/episodes?page[limit]=${limit}&page[offset]=${offset}&sort=number`;
         const res = await fetch(url, {

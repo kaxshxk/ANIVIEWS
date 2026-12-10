@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
+import { DarkModeSpidersCanvas } from "@/components/DarkModeSpidersCanvas";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -69,34 +70,14 @@ export default function RootLayout({
           ))}
         </div>
 
-        {/* Dark Mode: Shooting Stars (Grok-style) */}
-        <div aria-hidden="true" className="koma-stars-layer pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none">
-          {[
-            { top: "8%", left: "78%", duration: "5.5s", delay: "0s" },
-            { top: "14%", left: "42%", duration: "7s", delay: "2.2s" },
-            { top: "26%", left: "92%", duration: "6.2s", delay: "4.1s" },
-            { top: "42%", left: "65%", duration: "8s", delay: "1.3s" },
-            { top: "12%", left: "22%", duration: "6.8s", delay: "5.4s" },
-            { top: "55%", left: "88%", duration: "7.5s", delay: "3.3s" },
-          ].map((star, i) => (
-            <div
-              key={i}
-              className="absolute w-28 h-[1.5px] bg-gradient-to-r from-white via-[#ABE0FD]/70 to-transparent opacity-0 animate-koma-shooting-star"
-              style={{
-                top: star.top,
-                left: star.left,
-                ["--star-duration" as string]: star.duration,
-                animationDelay: star.delay,
-              }}
-            />
-          ))}
-        </div>
+        {/* Dark Mode: Interactive Spider Constellation Canvas */}
+        <DarkModeSpidersCanvas />
 
         <Navbar />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1 relative z-10">{children}</main>
 
         {/* Editorial Archival Footer */}
-        <footer className="border-t border-[#2C3640] bg-[#101418] py-12 px-4 text-xs text-[#9AB0C2] relative z-10">
+        <footer className="aniviews-footer py-12 px-4 text-xs text-[#9AB0C2] relative z-10">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-3">
               <span className="w-2 h-2 rounded-full bg-[#00E054] shadow-[0_0_8px_#00E054]" />

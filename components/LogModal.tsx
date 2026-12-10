@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Heart, Repeat, AlertTriangle, Trash2, Check, Film, Calendar, Hash } from "lucide-react";
 import { HalfStarRating } from "./HalfStarRating";
 import { AniListAnime, WatchStatus, WatchLog } from "@/types/koma";
-import { upsertWatchLog, deleteWatchLog, getAnimeUserLog, getCurrentUser, getAuthenticatedUser, updateProfile } from "@/lib/koma-store";
+import { upsertWatchLog, deleteWatchLog, getAnimeUserLog, getCurrentUser, getAuthenticatedUser, updateProfile, todayLocal } from "@/lib/koma-store";
 
 interface LogModalProps {
   anime: AniListAnime;
@@ -27,9 +27,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   const [liked, setLiked] = useState<boolean>(false);
   const [rewatch, setRewatch] = useState<boolean>(false);
   const [episodesWatched, setEpisodesWatched] = useState<number>(anime.episodes || 1);
-  const [watchedDate, setWatchedDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
-  );
+  const [watchedDate, setWatchedDate] = useState<string>(todayLocal());
   const [reviewText, setReviewText] = useState<string>("");
   const [hasSpoilers, setHasSpoilers] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -66,7 +64,7 @@ export const LogModal: React.FC<LogModalProps> = ({
         setLiked(false);
         setRewatch(false);
         setEpisodesWatched(anime.episodes && anime.episodes > 1 ? 1 : anime.episodes || 1);
-        setWatchedDate(new Date().toISOString().split("T")[0]);
+        setWatchedDate(todayLocal());
         setReviewText("");
         setHasSpoilers(false);
       }
@@ -76,6 +74,15 @@ export const LogModal: React.FC<LogModalProps> = ({
       isMounted = false;
     };
   }, [anime.id, anime.episodes, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -134,20 +141,23 @@ export const LogModal: React.FC<LogModalProps> = ({
   const coverUrl = anime.coverImage?.large || anime.coverImage?.extraLarge;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200"
+    >
       <div
-        className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl bg-[#1E252B] border border-[#2C3640] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden text-white"
+        className="relative w-full max-w-xl max-h-[90vh] flex flex-col rounded-2xl bg-[#1E252B] border border-white/[0.12] shadow-[0_24px_64px_rgba(0,0,0,0.8)] overflow-hidden text-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Storyboard Cue Sheet Header */}
-        <div className="relative p-5 border-b border-[#2C3640] bg-[#14181C]/90 flex items-center justify-between">
+        <div className="relative p-5 bg-[#14181C]/90 flex items-center justify-between">
           <div className="flex items-center gap-3.5 overflow-hidden">
             {coverUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={coverUrl}
                 alt={title}
-                className="w-11 h-15 object-cover rounded-md shadow border border-[#2C3640]"
+                className="w-11 h-15 object-cover shadow border border-[#2C3640]"
               />
             )}
             <div className="overflow-hidden space-y-0.5">
@@ -178,80 +188,56 @@ export const LogModal: React.FC<LogModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-5 overflow-y-auto space-y-5">
-          {/* Status & Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
-                Watch Status
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as WatchStatus)}
-                className="w-full bg-[#14181C] border border-[#2C3640] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00E054]"
-              >
-                <option value="completed">Completed</option>
-                <option value="watching">Watching</option>
-                <option value="plan_to_watch">Plan to Watch</option>
-                <option value="on_hold">On Hold</option>
-                <option value="dropped">Dropped</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
-                Log Date
-              </label>
-              <input
-                type="date"
-                value={watchedDate}
-                onChange={(e) => setWatchedDate(e.target.value)}
-                className="w-full bg-[#14181C] border border-[#2C3640] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00E054]"
-              />
-            </div>
+          {/* Log Date */}
+          <div>
+            <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
+              Log Date
+            </label>
+            <input
+              type="date"
+              value={watchedDate}
+              onChange={(e) => setWatchedDate(e.target.value)}
+              className="w-full bg-[#14181C] border border-[#2C3640] rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-[#00E054]"
+            />
           </div>
 
           {/* Episode Progress Counter */}
-          <div className="p-3.5 rounded-xl bg-[#14181C] border border-[#2C3640] space-y-2">
-            <div className="flex justify-between items-center">
+          <div>
+            <div className="flex justify-between items-center mb-1.5">
               <span className="text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest">
-                Episode Counter
+                Episode Number
               </span>
               <span className="text-xs font-mono text-[#9AB0C2]">
                 {episodesWatched} / {totalEpisodes > 0 ? totalEpisodes : "—"} eps
               </span>
             </div>
+            <div className="p-3.5 rounded-xl bg-[#14181C] border border-white/[0.1]">
 
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setEpisodesWatched((p) => Math.max(0, p - 1))}
-                className="w-8 h-8 rounded-lg bg-white/[0.04] border border-[#2C3640] text-[#9AB0C2] hover:text-white hover:border-[#00E054] flex items-center justify-center font-bold text-base transition-colors"
+                className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.04] border border-[#2C3640] text-[#9AB0C2] hover:text-white hover:border-[#00E054] flex items-center justify-center font-bold text-base transition-colors"
               >
                 -
               </button>
-              {favoriteError && (
-                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
-              )}
               <input
                 type="number"
                 min={0}
                 max={totalEpisodes > 0 ? totalEpisodes : 9999}
                 value={episodesWatched}
                 onChange={(e) => setEpisodesWatched(Math.max(0, parseInt(e.target.value) || 0))}
-                className="w-20 text-center bg-transparent border border-[#2C3640] rounded-lg py-1 text-sm font-mono font-black text-white focus:outline-none focus:border-[#00E054]"
+                className="flex-1 min-w-0 text-center bg-transparent border border-[#2C3640] rounded-lg py-1 text-sm font-mono font-black text-white focus:outline-none focus:border-[#00E054] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
               <button
                 type="button"
                 onClick={() =>
                   setEpisodesWatched((p) => (totalEpisodes > 0 ? Math.min(totalEpisodes, p + 1) : p + 1))
                 }
-                className="w-8 h-8 rounded-lg bg-white/[0.04] border border-[#2C3640] text-[#9AB0C2] hover:text-white hover:border-[#00E054] flex items-center justify-center font-bold text-base transition-colors"
+                className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.04] border border-[#2C3640] text-[#9AB0C2] hover:text-white hover:border-[#00E054] flex items-center justify-center font-bold text-base transition-colors"
               >
                 +
               </button>
-              {favoriteError && (
-                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
-              )}
 
               {totalEpisodes > 0 && (
                 <button
@@ -267,9 +253,14 @@ export const LogModal: React.FC<LogModalProps> = ({
               )}
             </div>
           </div>
+          </div>
 
           {/* Rating & Favorites / Rewatch */}
-          <div className="p-4 rounded-xl bg-[#14181C] border border-[#2C3640] flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <label className="block text-[10px] font-mono font-bold text-[#9AB0C2] uppercase tracking-widest mb-1.5">
+              Episode Rating
+            </label>
+            <div className="p-4 rounded-xl bg-[#14181C] border border-white/[0.1] flex flex-wrap items-center justify-between gap-4">
             <div>
               <HalfStarRating
                 rating={rating}
@@ -336,10 +327,8 @@ export const LogModal: React.FC<LogModalProps> = ({
                 <Repeat className="w-3.5 h-3.5" />
                 <span>Rewatch</span>
               </button>
-              {favoriteError && (
-                <span className="text-[11px] font-mono text-red-400">{favoriteError}</span>
-              )}
             </div>
+          </div>
           </div>
 
           {/* Review Textarea */}
@@ -375,7 +364,7 @@ export const LogModal: React.FC<LogModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 bg-[#14181C] border-t border-[#2C3640] flex items-center justify-between">
+        <div className="p-4 bg-[#14181C] flex items-center justify-between">
           <div>
             {existingLogId && (
               <button

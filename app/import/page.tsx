@@ -14,9 +14,9 @@ import {
   Upload,
   Check,
 } from "lucide-react";
-import { fetchAniListUserList, getAnimeByMalIds, AniListAnime } from "@/lib/anilist";
+import { fetchAniListUserList, getAnimeByMalIds } from "@/lib/anilist";
 import { upsertWatchLog, getCurrentUser, todayLocal } from "@/lib/koma-store";
-import { WatchStatus } from "@/types/koma";
+import { WatchStatus, AniListAnime } from "@/types/koma";
 
 interface ImportItem {
   mediaId: number;
@@ -433,7 +433,7 @@ export default function ImportPage() {
           </p>
           <div className="pt-1">
             <Link
-              href="/u/akira_cinema"
+              href="/diary"
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#00E054] text-black font-bold text-xs uppercase rounded-xl hover:bg-[#00F55C] transition-colors"
             >
               <span>View Your Diary</span>
