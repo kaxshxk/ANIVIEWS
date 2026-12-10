@@ -566,7 +566,7 @@ export default function AnimeDetailPage({
             <div className="flex flex-wrap gap-2">
               {segments.map((seg) => (
                 <Link
-                  key={seg.id}
+                  key={`${seg.id}-${seg.label}`}
                   href={`/anime/${seg.id}`}
                   title={seg.fullTitle}
                   className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-2 ${

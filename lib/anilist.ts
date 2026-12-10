@@ -1,5 +1,5 @@
 import { AniListAnime } from "@/types/koma";
-import { supabase } from "./supabase";
+import { createClient } from "./supabase/client";
 
 const ANILIST_API_URL = process.env.NEXT_PUBLIC_ANILIST_API_URL || "https://graphql.anilist.co";
 
@@ -299,6 +299,7 @@ export async function getAnimeById(
         averageScore: item.vote_average ? Math.round(item.vote_average * 10) : undefined,
       };
 
+      const supabase = createClient();
       if (supabase) {
         await supabase.from("anime_cache").upsert(
           {
@@ -682,6 +683,35 @@ function deriveSegmentLabel(
 export async function getSeriesSegments(currentAnime: AniListAnime): Promise<SeriesSegment[]> {
   if ((currentAnime.format || "").toUpperCase() === "MOVIE") {
     return [];
+  }
+
+  if (currentAnime.id < 0) {
+    try {
+      const tmdbRes = await fetch(
+        `https://api.themoviedb.org/3/tv/${Math.abs(currentAnime.id)}?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}`
+      );
+      if (!tmdbRes.ok) return [];
+      const show = await tmdbRes.json();
+      const seasons = Array.isArray(show?.seasons)
+        ? show.seasons
+            .filter((s: { season_number?: number }) => typeof s.season_number === "number" && s.season_number > 0)
+            .sort((a: { season_number: number }, b: { season_number: number }) => a.season_number - b.season_number)
+        : [];
+      return seasons.map((s: { season_number: number; name?: string; episode_count?: number; poster_path?: string | null }) => ({
+        id: currentAnime.id,
+        label: `Season ${s.season_number}`,
+        fullTitle: s.name || `Season ${s.season_number}`,
+        kind: "SEASON" as const,
+        episodes: s.episode_count || null,
+        seasonYear: null,
+        coverUrl: s.poster_path
+          ? `https://image.tmdb.org/t/p/w500${s.poster_path}`
+          : currentAnime.coverImage.large,
+        isCurrent: s.season_number === 1,
+      }));
+    } catch {
+      return [];
+    }
   }
 
   const cacheKey = `series_segments_${currentAnime.id}`;
