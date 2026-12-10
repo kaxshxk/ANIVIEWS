@@ -1698,7 +1698,7 @@ export async function getUserStats(userId: string): Promise<{
   for (const log of logs) {
     const isMovie = (log.anime?.format || "").toUpperCase() === "MOVIE";
     if (log.status === "completed" && !isMovie) {
-      const eps = log.episodes_watched || log.anime?.total_episodes || 0;
+      const eps = log.episodes_watched || 0;
       episodesWatched += eps;
       completedSeriesIds.add(log.anilist_id);
     } else if (isMovie && log.rating !== null) {
