@@ -1685,18 +1685,34 @@ export async function getUserStats(userId: string): Promise<{
   ratingDistribution: Array<{ rating: number; count: number }>;
 }> {
   const logs = await getWatchLogs({ userId });
+  const episodeLogs = await getEpisodeLogs({ userId });
   const lists = await getLists(userId);
 
   let episodesWatched = 0;
+  const completedSeriesIds = new Set<number>();
   const ratingCounts: Record<number, number> = {
     0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
     3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
   };
 
   for (const log of logs) {
-    episodesWatched += log.episodes_watched || 0;
+    const isMovie = (log.anime?.format || "").toUpperCase() === "MOVIE";
+    if (log.status === "completed" && !isMovie) {
+      const eps = log.episodes_watched || log.anime?.total_episodes || 0;
+      episodesWatched += eps;
+      completedSeriesIds.add(log.anilist_id);
+    } else if (isMovie && log.rating !== null) {
+      episodesWatched += 1;
+    }
+
     if (log.rating && ratingCounts[log.rating] !== undefined) {
       ratingCounts[log.rating] += 1;
+    }
+  }
+
+  for (const epLog of episodeLogs) {
+    if (epLog.rating !== null && !completedSeriesIds.has(epLog.anilist_id)) {
+      episodesWatched += 1;
     }
   }
 

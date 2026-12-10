@@ -433,7 +433,7 @@ export default function UserProfilePage({
             />
             <div className="space-y-1">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] text-[#00F59B] font-bold">[ ARCHIVIST ]</span>
+
                 <h1 className="text-xl sm:text-2xl font-black text-white font-mono">
                   @{profile?.username}
                 </h1>

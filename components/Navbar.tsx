@@ -165,11 +165,18 @@ function NavbarContent() {
           {/* Brand Mark & Desktop Navigation */}
           <div className="flex items-center gap-6 lg:gap-8">
             <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-[23px] leading-7 font-black tracking-widest text-white uppercase group-hover:text-emerald-400 transition-colors">
-                  ANIVIEWS
-                </span>
-              </div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/main-logo.png"
+                alt="ANIVIEWS Logo"
+                className="h-16 w-auto object-contain"
+              />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/text.png"
+                alt="ANIVIEWS"
+                className="h-14 w-auto object-contain"
+              />
             </Link>
 
             {/* Desktop Navigation Links */}

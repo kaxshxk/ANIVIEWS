@@ -80,9 +80,11 @@ export default function RootLayout({
         <footer className="aniviews-footer py-12 px-4 text-xs text-[#9AB0C2] relative z-10">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-3">
-              <span className="w-2 h-2 rounded-full bg-[#00E054] shadow-[0_0_8px_#00E054]" />
-              <div className="flex items-baseline gap-1.5">
-                <span className="font-black tracking-widest text-white uppercase text-sm">ANIVIEWS</span>
+              <div className="flex items-center gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/main-logo.png" alt="ANIVIEWS Logo" className="h-16 w-auto object-contain" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/text.png" alt="ANIVIEWS" className="h-12 w-auto object-contain" />
                 <span className="text-[10px] font-mono text-[#9AB0C2]">ARCHIVE</span>
               </div>
               <span className="text-[#677B8C]">•</span>
