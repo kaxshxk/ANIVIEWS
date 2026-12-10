@@ -53,13 +53,28 @@ function SearchContent() {
   const [results, setResults] = useState<AniListAnime[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedAnimeForLog, setSelectedAnimeForLog] = useState<AniListAnime | null>(null);
+  const lastPushedQsRef = React.useRef<string | null>(null);
 
-  // Synchronize when URL search param 'q' changes (e.g. from the top navbar search bar)
-  const currentUrlQ = searchParams.get("q") ?? "";
+  // Synchronize when URL searchParams change externally (e.g. from the top navbar search bar)
+  const searchParamsKey = searchParams.toString();
   useEffect(() => {
-    setQuery(currentUrlQ);
-    setDebouncedQuery(currentUrlQ);
-  }, [currentUrlQ]);
+    if (lastPushedQsRef.current === searchParamsKey) return;
+    lastPushedQsRef.current = searchParamsKey;
+    const nextQ = searchParams.get("q") || "";
+    const nextFormat = searchParams.get("format") || "ALL";
+    const nextGenre = searchParams.get("genre") || "ALL";
+    const nextYear = searchParams.get("year") || "ALL";
+    const nextSort = searchParams.get("sort") || "POPULARITY_DESC";
+    const id = requestAnimationFrame(() => {
+      setQuery(nextQ);
+      setDebouncedQuery(nextQ);
+      setSelectedFormat(nextFormat);
+      setSelectedGenre(nextGenre);
+      setSelectedYear(nextYear);
+      setSelectedSort(nextSort);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [searchParamsKey, searchParams]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -78,6 +93,7 @@ function SearchContent() {
       if (sort !== "POPULARITY_DESC") params.set("sort", sort);
 
       const qs = params.toString();
+      lastPushedQsRef.current = qs;
       router.replace(`/search${qs ? `?${qs}` : ""}`, { scroll: false });
     },
     [router]
@@ -85,7 +101,9 @@ function SearchContent() {
 
   useEffect(() => {
     let isMounted = true;
-    setLoading(true);
+    const rafId = requestAnimationFrame(() => {
+      if (isMounted) setLoading(true);
+    });
 
     const yearNum = selectedYear !== "ALL" ? parseInt(selectedYear) : undefined;
 
@@ -113,6 +131,7 @@ function SearchContent() {
 
     return () => {
       isMounted = false;
+      cancelAnimationFrame(rafId);
     };
   }, [debouncedQuery, selectedFormat, selectedGenre, selectedYear, selectedSort, updateUrl]);
 

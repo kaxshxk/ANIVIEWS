@@ -51,7 +51,8 @@ function NavbarContent() {
   useEffect(() => {
     if (pathname === "/search") {
       const q = searchParams.get("q") || "";
-      setSearchQuery(q);
+      const id = requestAnimationFrame(() => setSearchQuery(q));
+      return () => cancelAnimationFrame(id);
     }
   }, [pathname, searchParams]);
 
@@ -86,6 +87,10 @@ function NavbarContent() {
     if (supabase) {
       await supabase.auth.signOut();
     }
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("koma_current_user");
+      window.dispatchEvent(new CustomEvent("koma:auth-changed"));
+    }
     setUser(null);
     setProfileDropdownOpen(false);
     router.refresh();
@@ -94,9 +99,11 @@ function NavbarContent() {
   // Live anime search debouncing for navbar
   useEffect(() => {
     if (!searchQuery.trim() || searchQuery.trim().length < 2) {
-      setSearchResults([]);
-      setIsSearching(false);
-      return;
+      const id = requestAnimationFrame(() => {
+        setSearchResults([]);
+        setIsSearching(false);
+      });
+      return () => cancelAnimationFrame(id);
     }
 
     const handler = setTimeout(() => {
@@ -131,9 +138,12 @@ function NavbarContent() {
 
   // Close dropdown on route change
   useEffect(() => {
-    setProfileDropdownOpen(false);
-    setSearchDropdownOpen(false);
-    setMobileMenuOpen(false);
+    const id = requestAnimationFrame(() => {
+      setProfileDropdownOpen(false);
+      setSearchDropdownOpen(false);
+      setMobileMenuOpen(false);
+    });
+    return () => cancelAnimationFrame(id);
   }, [pathname, searchParams]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -160,7 +170,7 @@ function NavbarContent() {
     <>
       {/* Top Floating Header */}
       <header className="sticky top-0 z-40 w-full aniviews-header px-4 sm:px-6 transition-all duration-300">
-        <div className="max-w-7xl mx-auto h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto h-20 flex items-center justify-between gap-4">
           
           {/* Brand Mark & Desktop Navigation */}
           <div className="flex items-center gap-6 lg:gap-8">
@@ -169,13 +179,13 @@ function NavbarContent() {
               <img
                 src="/main-logo.png"
                 alt="ANIVIEWS Logo"
-                className="h-16 w-auto object-contain"
+                className="h-20 w-auto object-contain"
               />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/text.png"
                 alt="ANIVIEWS"
-                className="h-14 w-auto object-contain"
+                className="h-16 w-auto object-contain"
               />
             </Link>
 

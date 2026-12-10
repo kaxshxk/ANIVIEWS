@@ -15,7 +15,6 @@ const LOCAL_STORAGE_KEY_EPISODE_LOGS = "koma_episode_logs_v1";
 const LOCAL_STORAGE_KEY_COMMENTS = "aniviews_review_comments_v1";
 const LOCAL_STORAGE_KEY_LISTS = "koma_custom_lists_v1";
 const LOCAL_STORAGE_KEY_PROFILE = "koma_user_profile_v1";
-const LOCAL_STORAGE_KEY_CACHE = "koma_anime_cache_v1";
 
 export const DEFAULT_AVATARS = Array.from(
   { length: 9 },
@@ -500,6 +499,13 @@ export function setStoredProfile(profile: Profile) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY_PROFILE, JSON.stringify(profile));
+    const currentRaw = localStorage.getItem("koma_current_user");
+    if (currentRaw) {
+      const current = JSON.parse(currentRaw) as Profile;
+      if (current?.id === profile.id) {
+        localStorage.setItem("koma_current_user", JSON.stringify(profile));
+      }
+    }
   } catch (e) {
     console.error("Failed saving profile to localStorage:", e);
   }
@@ -515,7 +521,15 @@ export async function getAuthenticatedUser(): Promise<Profile | null> {
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem("koma_current_user");
-        if (raw) return JSON.parse(raw) as Profile;
+        if (raw) {
+          const parsed = JSON.parse(raw) as Profile;
+          const storedRaw = localStorage.getItem(LOCAL_STORAGE_KEY_PROFILE);
+          if (storedRaw) {
+            const stored = JSON.parse(storedRaw) as Profile;
+            if (stored?.id === parsed?.id) return stored;
+          }
+          return parsed;
+        }
       } catch {
         return null;
       }
@@ -680,18 +694,20 @@ export async function upsertWatchLog(
   const now = new Date().toISOString();
   const watchedDate = logInput.watched_date || todayLocal();
 
-  const animeCacheData: AnimeCache = {
-    anilist_id: logInput.anilist_id,
-    title_en: animeMedia?.title?.english || null,
-    title_romaji: animeMedia?.title?.romaji || "Anime",
-    cover_url: animeMedia?.coverImage?.large || null,
-    banner_url: animeMedia?.bannerImage || null,
-    format: animeMedia?.format || "TV",
-    episodes: animeMedia?.episodes || null,
-    season_year: animeMedia?.seasonYear || null,
-    genres: animeMedia?.genres || [],
-    cached_avg_rating: animeMedia?.averageScore ? animeMedia.averageScore / 20 : null,
-  };
+  const animeCacheData: AnimeCache | undefined = animeMedia
+    ? {
+        anilist_id: logInput.anilist_id,
+        title_en: animeMedia.title?.english || null,
+        title_romaji: animeMedia.title?.romaji || "Anime",
+        cover_url: animeMedia.coverImage?.large || null,
+        banner_url: animeMedia.bannerImage || null,
+        format: animeMedia.format || "TV",
+        episodes: animeMedia.episodes || null,
+        season_year: animeMedia.seasonYear || null,
+        genres: animeMedia.genres || [],
+        cached_avg_rating: animeMedia.averageScore ? animeMedia.averageScore / 20 : null,
+      }
+    : undefined;
 
   const newLog: WatchLog = {
     id: logInput.id || crypto.randomUUID(),
@@ -712,7 +728,9 @@ export async function upsertWatchLog(
 
   const supabase = createClient();
   if (supabase) {
-    await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
+    if (animeCacheData) {
+      await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
+    }
 
     const payload = {
       user_id: currentUser.id,
@@ -766,7 +784,16 @@ export async function upsertWatchLog(
   );
 
   if (existingIndex >= 0) {
-    currentLogs[existingIndex] = { ...currentLogs[existingIndex], ...newLog };
+    const existing = currentLogs[existingIndex];
+    const preservedId = logInput.id || existing.id;
+    currentLogs[existingIndex] = {
+      ...existing,
+      ...newLog,
+      id: preservedId,
+      created_at: existing.created_at,
+      anime: animeCacheData || existing.anime,
+    };
+    newLog.id = preservedId;
   } else {
     currentLogs.unshift(newLog);
   }
@@ -930,18 +957,20 @@ export async function upsertEpisodeLog(
   const now = new Date().toISOString();
   const watchedDate = logInput.watched_date || todayLocal();
 
-  const animeCacheData: AnimeCache = {
-    anilist_id: logInput.anilist_id,
-    title_en: animeMedia?.title?.english || null,
-    title_romaji: animeMedia?.title?.romaji || "Anime",
-    cover_url: animeMedia?.coverImage?.large || null,
-    banner_url: animeMedia?.bannerImage || null,
-    format: animeMedia?.format || "TV",
-    episodes: animeMedia?.episodes || null,
-    season_year: animeMedia?.seasonYear || null,
-    genres: animeMedia?.genres || [],
-    cached_avg_rating: animeMedia?.averageScore ? animeMedia.averageScore / 20 : null,
-  };
+  const animeCacheData: AnimeCache | undefined = animeMedia
+    ? {
+        anilist_id: logInput.anilist_id,
+        title_en: animeMedia.title?.english || null,
+        title_romaji: animeMedia.title?.romaji || "Anime",
+        cover_url: animeMedia.coverImage?.large || null,
+        banner_url: animeMedia.bannerImage || null,
+        format: animeMedia.format || "TV",
+        episodes: animeMedia.episodes || null,
+        season_year: animeMedia.seasonYear || null,
+        genres: animeMedia.genres || [],
+        cached_avg_rating: animeMedia.averageScore ? animeMedia.averageScore / 20 : null,
+      }
+    : undefined;
 
   const newEpLog: EpisodeLog = {
     id: logInput.id || crypto.randomUUID(),
@@ -962,7 +991,9 @@ export async function upsertEpisodeLog(
 
   const supabase = createClient();
   if (supabase) {
-    await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
+    if (animeCacheData) {
+      await upsertAnimeCacheSafe(supabase, [{ ...animeCacheData, updated_at: now }]);
+    }
 
     const payload = {
       user_id: currentUser.id,
@@ -1016,7 +1047,16 @@ export async function upsertEpisodeLog(
     );
 
     if (existingIndex >= 0) {
-      currentEpLogs[existingIndex] = { ...currentEpLogs[existingIndex], ...newEpLog };
+      const existing = currentEpLogs[existingIndex];
+      const preservedId = logInput.id || existing.id;
+      currentEpLogs[existingIndex] = {
+        ...existing,
+        ...newEpLog,
+        id: preservedId,
+        created_at: existing.created_at,
+        anime: animeCacheData || existing.anime,
+      };
+      newEpLog.id = preservedId;
     } else {
       currentEpLogs.unshift(newEpLog);
     }
@@ -1384,6 +1424,7 @@ export async function isUsernameAvailable(username: string, currentUserId: strin
       }
     } catch (e) {
       console.warn("Supabase username check:", e);
+      return false;
     }
   }
 
@@ -1409,10 +1450,9 @@ export async function updateProfile(updates: Partial<Profile>): Promise<Profile>
 
   const supabase = createClient();
   if (supabase) {
-    try {
-      await supabase.from("profiles").upsert(updated);
-    } catch (e) {
-      console.warn("Supabase update profile failed:", e);
+    const { error } = await supabase.from("profiles").upsert(updated);
+    if (error) {
+      throw new Error(error.message);
     }
   }
 
@@ -1452,7 +1492,7 @@ export async function updateProfile(updates: Partial<Profile>): Promise<Profile>
       if (commentsChanged) setStoredComments(currentComments);
 
       const allProfilesRaw = localStorage.getItem("aniviews_all_profiles");
-      let allProfiles: Profile[] = allProfilesRaw ? JSON.parse(allProfilesRaw) : [];
+      const allProfiles: Profile[] = allProfilesRaw ? JSON.parse(allProfilesRaw) : [];
       const idx = allProfiles.findIndex((p) => p.id === current.id);
       if (idx >= 0) {
         allProfiles[idx] = updated;
@@ -1471,11 +1511,15 @@ export async function updateProfile(updates: Partial<Profile>): Promise<Profile>
 export async function getLists(userId?: string): Promise<CustomList[]> {
   const supabase = createClient();
   if (supabase) {
-    let query = supabase.from("lists").select(`
+    let query = supabase
+      .from("lists")
+      .select(`
       *,
       user:profiles(id, username, avatar_url),
       items:list_items(*)
-    `).order("created_at", { ascending: false });
+    `)
+      .order("created_at", { ascending: false })
+      .order("position", { referencedTable: "list_items", ascending: true });
 
     if (userId) query = query.eq("user_id", userId);
 
@@ -1493,7 +1537,9 @@ export async function getLists(userId?: string): Promise<CustomList[]> {
     const itemById = new Map(enrichedItems.map((it) => [it.id, it]));
 
     return rawLists.map((list) => {
-      const items = (list.items || []).map((it) => itemById.get(it.id) || it);
+      const items = (list.items || [])
+        .map((it) => itemById.get(it.id) || it)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
       return {
         ...list,
         items,
@@ -1571,14 +1617,12 @@ export async function saveList(listData: {
     });
     if (listError) throw new Error(listError.message);
 
-    // Atomic replacement: snapshot old item IDs, insert new items first, then delete old
-    const { data: existingItems, error: fetchError } = await supabase
+    // Replace list_items: delete existing items first to avoid UNIQUE (list_id, anilist_id) collisions
+    const { error: deleteError } = await supabase
       .from("list_items")
-      .select("id")
+      .delete()
       .eq("list_id", newList.id);
-    if (fetchError) throw new Error(fetchError.message);
-
-    const oldIds = (existingItems ?? []).map((row: { id: string }) => row.id);
+    if (deleteError) throw new Error(deleteError.message);
 
     if (newList.items && newList.items.length > 0) {
       const animeToCache = newList.items
@@ -1601,14 +1645,6 @@ export async function saveList(listData: {
         }))
       );
       if (insertError) throw new Error(insertError.message);
-    }
-
-    if (oldIds.length > 0) {
-      const { error: deleteError } = await supabase
-        .from("list_items")
-        .delete()
-        .in("id", oldIds);
-      if (deleteError) throw new Error(deleteError.message);
     }
 
     return newList;
@@ -1689,7 +1725,7 @@ export async function getUserStats(userId: string): Promise<{
   const lists = await getLists(userId);
 
   let episodesWatched = 0;
-  const completedSeriesIds = new Set<number>();
+  const seriesWithWatchedCount = new Set<number>();
   const ratingCounts: Record<number, number> = {
     0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
     3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
@@ -1697,10 +1733,12 @@ export async function getUserStats(userId: string): Promise<{
 
   for (const log of logs) {
     const isMovie = (log.anime?.format || "").toUpperCase() === "MOVIE";
-    if (log.status === "completed" && !isMovie) {
+    if (!isMovie) {
       const eps = log.episodes_watched || 0;
-      episodesWatched += eps;
-      completedSeriesIds.add(log.anilist_id);
+      if (eps > 0) {
+        episodesWatched += eps;
+        seriesWithWatchedCount.add(log.anilist_id);
+      }
     } else if (isMovie && log.rating !== null) {
       episodesWatched += 1;
     }
@@ -1711,7 +1749,7 @@ export async function getUserStats(userId: string): Promise<{
   }
 
   for (const epLog of episodeLogs) {
-    if (epLog.rating !== null && !completedSeriesIds.has(epLog.anilist_id)) {
+    if (epLog.rating !== null && !seriesWithWatchedCount.has(epLog.anilist_id)) {
       episodesWatched += 1;
     }
   }

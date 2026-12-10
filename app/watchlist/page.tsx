@@ -9,13 +9,15 @@ export default function WatchlistRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    getCurrentUser().then((user) => {
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
-      router.replace(`/u/${encodeURIComponent(user.username)}?tab=watchlist`);
-    });
+    getCurrentUser()
+      .then((user) => {
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+        router.replace(`/u/${encodeURIComponent(user.username)}?tab=watchlist`);
+      })
+      .catch(() => router.replace("/login"));
   }, [router]);
 
   return (

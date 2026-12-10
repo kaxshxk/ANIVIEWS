@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Plus, ListPlus, Search, X, ArrowUp, ArrowDown, Trash2, Check, Sparkles } from "lucide-react";
-import { getLists, saveList, deleteList, getCurrentUser } from "@/lib/koma-store";
+import { getLists, saveList, deleteList, getCurrentUser, getAuthenticatedUser } from "@/lib/koma-store";
 import { searchAnime } from "@/lib/anilist";
 import { CustomList, AniListAnime, Profile } from "@/types/koma";
 
@@ -35,8 +35,8 @@ export default function ListsPage() {
 
   useEffect(() => {
     if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
+      const id = requestAnimationFrame(() => setSearchResults([]));
+      return () => cancelAnimationFrame(id);
     }
     const handler = setTimeout(() => {
       setIsSearching(true);
@@ -74,13 +74,27 @@ export default function ListsPage() {
   };
 
   const handleUpdateNotes = (index: number, notes: string) => {
-    const newItems = [...selectedItems];
-    newItems[index].notes = notes;
-    setSelectedItems(newItems);
+    setSelectedItems((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, notes } : item))
+    );
+  };
+
+  const handleOpenCreateModal = async () => {
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
+    setIsCreateModalOpen(true);
   };
 
   const handleSaveList = async () => {
     if (!title.trim() || selectedItems.length === 0) return;
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
 
     try {
       setIsSaving(true);
@@ -137,7 +151,7 @@ export default function ListsPage() {
         </div>
 
         <button
-          onClick={() => setIsCreateModalOpen(true)}
+          onClick={handleOpenCreateModal}
           className="px-5 py-2.5 bg-[#00E054] hover:bg-[#00F55C] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-xl shadow-[0_0_16px_rgba(0,224,84,0.25)] transition-all flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4 stroke-[3]" />

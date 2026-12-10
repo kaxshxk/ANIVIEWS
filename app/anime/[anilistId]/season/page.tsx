@@ -67,15 +67,20 @@ export default function SeasonRatingPage({
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
 
   const reloadData = () => {
-    if (!anilistId || isNaN(anilistId)) return;
-
-    getAnimeById(anilistId).then((data) => {
-      setAnime(data);
+    if (!anilistId || isNaN(anilistId)) {
       setLoading(false);
-      if (data && (data.format || "").toUpperCase() !== "MOVIE") {
-        getSeriesSegments(data).then(setSegments);
-      }
-    });
+      return;
+    }
+
+    getAnimeById(anilistId)
+      .then((data) => {
+        setAnime(data);
+        setLoading(false);
+        if (data && (data.format || "").toUpperCase() !== "MOVIE") {
+          getSeriesSegments(data).then(setSegments);
+        }
+      })
+      .catch(() => setLoading(false));
 
     getAnimeUserLog(anilistId).then(setUserLog);
     getWatchLogs({ anilistId }).then((logs) =>
@@ -91,7 +96,10 @@ export default function SeasonRatingPage({
   };
 
   useEffect(() => {
-    reloadData();
+    const id = requestAnimationFrame(() => {
+      reloadData();
+    });
+    return () => cancelAnimationFrame(id);
   }, [anilistId]);
 
   if (loading) {
@@ -251,7 +259,7 @@ export default function SeasonRatingPage({
           {userLog ? (
             <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#14181C] border border-[#00E054]/30 text-xs">
               <CheckCircle className="w-4 h-4 text-[#00E054]" />
-              <span className="text-white font-bold uppercase">{userLog.status.replace("_", " ")}</span>
+              <span className="text-white font-bold uppercase">{userLog.status.replace(/_/g, " ")}</span>
               {userLog.rating && (
                 <HalfStarRating rating={userLog.rating} readOnly size="sm" showValue />
               )}

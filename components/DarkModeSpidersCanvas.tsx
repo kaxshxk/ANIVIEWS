@@ -58,7 +58,7 @@ export function DarkModeSpidersCanvas() {
         y: sin((i / 9) * PI * 2),
       }));
 
-      let seed = rnd(100);
+      const seed = rnd(100);
       let tx = rnd(window.innerWidth);
       let ty = rnd(window.innerHeight);
       let x = rnd(window.innerWidth);

@@ -284,7 +284,7 @@ DECLARE
   candidate_username TEXT;
 BEGIN
   base_username := lower(trim(COALESCE(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1))));
-  IF base_username = '' THEN
+  IF base_username IS NULL OR base_username = '' THEN
     base_username := 'user';
   END IF;
   candidate_username := base_username;

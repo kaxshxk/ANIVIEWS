@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, use } from "react";
+import React, { Suspense, useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -47,17 +47,22 @@ import { SpoilerReviewText } from "@/components/SpoilerReviewText";
 import { ReviewThread } from "@/components/ReviewThread";
 import { AniListAnime, WatchLog, WatchStatus, EpisodeLog, Profile } from "@/types/koma";
 
-export default function AnimeDetailPage({
-  params,
+function sanitizeSynopsisHtml(raw: string): string {
+  return raw
+    .replace(/<(?!\/?(?:br|i|b|em|strong|p)\b)[^>]*>/gi, "")
+    .replace(/<(\/?)(br|i|b|em|strong|p)\b[^>]*>/gi, "<$1$2>");
+}
+
+function AnimeDetailContent({
+  anilistId,
 }: {
-  params: Promise<{ anilistId: string }>;
+  anilistId: number;
 }) {
-  const resolvedParams = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const anilistId = parseInt(resolvedParams.anilistId);
 
-  const initialTab = searchParams.get("tab") === "episodes" ? "episodes" : "overview";
+  const tabParam = searchParams.get("tab");
+  const initialTab = tabParam === "episodes" ? "episodes" : tabParam === "reviews" ? "reviews" : "overview";
   const [activeTab, setActiveTab] = useState<"overview" | "episodes" | "reviews">(initialTab);
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
 
@@ -207,25 +212,37 @@ export default function AnimeDetailPage({
     }
   };
 
+  useEffect(() => {
+    const nextTab =
+      tabParam === "episodes" ? "episodes" : tabParam === "reviews" ? "reviews" : "overview";
+    const id = requestAnimationFrame(() => setActiveTab(nextTab));
+    return () => cancelAnimationFrame(id);
+  }, [tabParam]);
+
   const reloadData = async () => {
-    if (!anilistId || isNaN(anilistId)) return;
+    if (!anilistId || isNaN(anilistId)) {
+      setLoading(false);
+      return;
+    }
 
     const user = await getCurrentUser();
     setCurrentUser(user);
 
-    getAnimeById(anilistId).then((data) => {
-      setAnime(data);
-      setLoading(false);
-      if (data && (data.format || "").toUpperCase() !== "MOVIE") {
-        getSeriesSegments(data).then(setSegments);
-        getSeriesEpisodesMetadata(data).then((baseMeta) => {
-          setEpisodesMeta(baseMeta);
-        });
-      } else {
-        setSegments([]);
-        setEpisodesMeta({});
-      }
-    });
+    getAnimeById(anilistId)
+      .then((data) => {
+        setAnime(data);
+        setLoading(false);
+        if (data && (data.format || "").toUpperCase() !== "MOVIE") {
+          getSeriesSegments(data).then(setSegments);
+          getSeriesEpisodesMetadata(data).then((baseMeta) => {
+            setEpisodesMeta(baseMeta);
+          });
+        } else {
+          setSegments([]);
+          setEpisodesMeta({});
+        }
+      })
+      .catch(() => setLoading(false));
 
     getAnimeUserLog(anilistId).then(setUserLog);
     getWatchLogs({ anilistId }).then((logs) =>
@@ -248,11 +265,16 @@ export default function AnimeDetailPage({
         }
         setUserEpisodeLogs(map);
       });
+    } else {
+      setUserEpisodeLogs({});
     }
   };
 
   useEffect(() => {
-    reloadData();
+    const id = requestAnimationFrame(() => {
+      reloadData();
+    });
+    return () => cancelAnimationFrame(id);
   }, [anilistId]);
 
   if (loading) {
@@ -448,7 +470,7 @@ export default function AnimeDetailPage({
                   {userLog ? (
                     <div className="flex items-center gap-2">
                       <span className="text-xs uppercase font-bold px-2 py-0.5 rounded bg-[#00F59B]/15 text-[#00F59B] border border-[#00F59B]/30">
-                        {userLog.status.replace("_", " ")}
+                        {userLog.status.replace(/_/g, " ")}
                       </span>
                       <span className="text-xs text-neutral-300">
                         ({userLog.episodes_watched} / {totalEpisodes > 0 ? totalEpisodes : "—"} eps)
@@ -651,12 +673,7 @@ export default function AnimeDetailPage({
                 <div
                   className="text-xs sm:text-sm text-neutral-300 leading-relaxed space-y-3 text-justify [text-align-last:left]"
                   dangerouslySetInnerHTML={{
-                    __html: (anime.description || "No synopsis available.")
-                      .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
-                      .replace(/<iframe[\s\S]*?>[\s\S]*?<\/iframe>/gi, "")
-                      .replace(/\son\w+="[^"]*"/gi, "")
-                      .replace(/\son\w+='[^']*'/gi, "")
-                      .replace(/javascript:/gi, ""),
+                    __html: sanitizeSynopsisHtml(anime.description || "No synopsis available."),
                   }}
                 />
               </div>
@@ -1003,5 +1020,26 @@ export default function AnimeDetailPage({
         />
       )}
     </div>
+  );
+}
+
+export default function AnimeDetailPage({
+  params,
+}: {
+  params: Promise<{ anilistId: string }>;
+}) {
+  const resolvedParams = use(params);
+  const anilistId = parseInt(resolvedParams.anilistId, 10);
+
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-[#00F59B] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <AnimeDetailContent anilistId={anilistId} />
+    </Suspense>
   );
 }

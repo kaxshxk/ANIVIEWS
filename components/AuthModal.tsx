@@ -34,7 +34,8 @@ export function AuthModal({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    const id = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(id);
   }, []);
 
   if (!isOpen) return null;

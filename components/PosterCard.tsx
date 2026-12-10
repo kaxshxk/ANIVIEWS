@@ -148,7 +148,7 @@ export const PosterCard: React.FC<PosterCardProps> = ({
           {title}
         </Link>
         <div className="flex items-center justify-between text-[11px] font-mono text-[#9AB0C2]">
-          <span>{year || "2024"}</span>
+          <span>{year || "—"}</span>
           <span className="uppercase text-[9px] tracking-wider text-[#677B8C]">
             {format}
           </span>

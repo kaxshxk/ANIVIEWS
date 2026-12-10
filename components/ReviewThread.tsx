@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { MessageCircle, Send, Trash2, ChevronDown, ChevronUp } from "lucide-react";
 import { ReviewComment, Profile } from "@/types/koma";
-import { getReviewComments, addReviewComment, deleteReviewComment, getCurrentUser } from "@/lib/koma-store";
+import { getReviewComments, addReviewComment, deleteReviewComment, getCurrentUser, getAuthenticatedUser } from "@/lib/koma-store";
 
 interface ReviewThreadProps {
   reviewId: string;
@@ -21,6 +21,7 @@ export const ReviewThread: React.FC<ReviewThreadProps> = ({
   const [replyText, setReplyText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
+  const [nowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     let mounted = true;
@@ -38,6 +39,12 @@ export const ReviewThread: React.FC<ReviewThreadProps> = ({
   const handleSubmitReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!replyText.trim() || isSubmitting) return;
+
+    const authUser = await getAuthenticatedUser();
+    if (!authUser) {
+      window.dispatchEvent(new CustomEvent("koma:open-auth-modal"));
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -63,7 +70,7 @@ export const ReviewThread: React.FC<ReviewThreadProps> = ({
 
   const formatRelativeTime = (dateStr: string) => {
     try {
-      const diffSecs = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+      const diffSecs = Math.max(0, Math.floor((nowMs - new Date(dateStr).getTime()) / 1000));
       if (diffSecs < 60) return "just now";
       const diffMins = Math.floor(diffSecs / 60);
       if (diffMins < 60) return `${diffMins}m`;

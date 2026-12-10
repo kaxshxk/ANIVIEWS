@@ -86,6 +86,8 @@ export default function ImportPage() {
     setErrorMessage(null);
     setIsFetchingAniList(true);
     setParsedEntries([]);
+    setSkippedUnmapped([]);
+    setImportErrors([]);
     setImportSuccess(false);
 
     try {
@@ -148,6 +150,8 @@ export default function ImportPage() {
     setErrorMessage(null);
     setXmlFileName(file.name);
     setParsedEntries([]);
+    setSkippedUnmapped([]);
+    setImportErrors([]);
     setImportSuccess(false);
 
     const reader = new FileReader();
@@ -319,6 +323,8 @@ export default function ImportPage() {
           onClick={() => {
             setImportMode("anilist");
             setParsedEntries([]);
+            setSkippedUnmapped([]);
+            setImportErrors([]);
             setErrorMessage(null);
           }}
           className={`p-5 rounded-2xl border text-left transition-all ${
@@ -340,6 +346,8 @@ export default function ImportPage() {
           onClick={() => {
             setImportMode("mal");
             setParsedEntries([]);
+            setSkippedUnmapped([]);
+            setImportErrors([]);
             setErrorMessage(null);
           }}
           className={`p-5 rounded-2xl border text-left transition-all ${
@@ -514,7 +522,7 @@ export default function ImportPage() {
                   <div className="overflow-hidden">
                     <span className="font-bold text-white block truncate">{item.title}</span>
                     <span className="text-[10px] text-[#9AB0C2] capitalize">
-                      {item.status.replace("_", " ")} • {item.episodesWatched} eps
+                      {item.status.replace(/_/g, " ")} • {item.episodesWatched} eps
                     </span>
                   </div>
                 </div>

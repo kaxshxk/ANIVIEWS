@@ -8,26 +8,6 @@ export function ThemeToggle() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-    const isLightActive = document.documentElement.classList.contains("light");
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    const initialTheme: "dark" | "light" =
-      isLightActive || saved === "light" ? "light" : "dark";
-
-    setTheme(initialTheme);
-    applyTheme(initialTheme);
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === THEME_STORAGE_KEY && (e.newValue === "light" || e.newValue === "dark")) {
-        setTheme(e.newValue);
-        applyTheme(e.newValue);
-      }
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, []);
-
   const applyTheme = (nextTheme: "dark" | "light") => {
     const root = document.documentElement;
     if (nextTheme === "light") {
@@ -40,6 +20,31 @@ export function ThemeToggle() {
       root.style.colorScheme = "dark";
     }
   };
+
+  useEffect(() => {
+    const isLightActive = document.documentElement.classList.contains("light");
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    const initialTheme: "dark" | "light" =
+      isLightActive || saved === "light" ? "light" : "dark";
+
+    applyTheme(initialTheme);
+    const id = requestAnimationFrame(() => {
+      setMounted(true);
+      setTheme(initialTheme);
+    });
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === THEME_STORAGE_KEY && (e.newValue === "light" || e.newValue === "dark")) {
+        setTheme(e.newValue);
+        applyTheme(e.newValue);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
 
   const toggleTheme = () => {
     const nextTheme = theme === "dark" ? "light" : "dark";

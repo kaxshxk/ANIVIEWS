@@ -9,13 +9,15 @@ export default function DiaryRedirectPage() {
   const router = useRouter();
 
   useEffect(() => {
-    getCurrentUser().then((user) => {
-      if (!user) {
-        router.replace("/login");
-        return;
-      }
-      router.replace(`/u/${encodeURIComponent(user.username)}?tab=diary`);
-    });
+    getCurrentUser()
+      .then((user) => {
+        if (!user) {
+          router.replace("/login");
+          return;
+        }
+        router.replace(`/u/${encodeURIComponent(user.username)}?tab=diary`);
+      })
+      .catch(() => router.replace("/login"));
   }, [router]);
 
   return (

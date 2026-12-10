@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, use } from "react";
+import React, { Suspense, useEffect, useState, use } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -53,14 +53,11 @@ const AVATAR_PRESETS = [
   { label: "Cyberpunk", url: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=200&auto=format&fit=crop&q=80" },
 ];
 
-export default function UserProfilePage({
-  params,
+function UserProfileContent({
+  username,
 }: {
-  params: Promise<{ username: string }>;
+  username: string;
 }) {
-  const resolvedParams = use(params);
-  const username = decodeURIComponent(resolvedParams.username);
-
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
   const initialTab: "diary" | "watchlist" | "completed" | "watching" | "lists" =
@@ -84,7 +81,8 @@ export default function UserProfilePage({
       tabParam === "watching" ||
       tabParam === "lists"
     ) {
-      setActiveTab(tabParam);
+      const id = requestAnimationFrame(() => setActiveTab(tabParam));
+      return () => cancelAnimationFrame(id);
     }
   }, [tabParam]);
 
@@ -142,19 +140,21 @@ export default function UserProfilePage({
     if (!isSettingsModalOpen) return;
     const trimmed = editUsername.trim().toLowerCase();
     if (!trimmed) {
-      setUsernameError("Username is required.");
-      return;
+      const id = requestAnimationFrame(() => setUsernameError("Username is required."));
+      return () => cancelAnimationFrame(id);
     }
     if (!/^[a-zA-Z0-9_]{3,20}$/.test(trimmed)) {
-      setUsernameError("Username must be 3-20 characters using letters, numbers, and underscores.");
-      return;
+      const id = requestAnimationFrame(() =>
+        setUsernameError("Username must be 3-20 characters using letters, numbers, and underscores.")
+      );
+      return () => cancelAnimationFrame(id);
     }
     if (trimmed === currentUser?.username?.toLowerCase()) {
-      setUsernameError(null);
-      return;
+      const id = requestAnimationFrame(() => setUsernameError(null));
+      return () => cancelAnimationFrame(id);
     }
 
-    setIsCheckingUsername(true);
+    const rafId = requestAnimationFrame(() => setIsCheckingUsername(true));
     const timer = setTimeout(async () => {
       try {
         const available = await isUsernameAvailable(trimmed, currentUser?.id || "");
@@ -170,7 +170,10 @@ export default function UserProfilePage({
       }
     }, 300);
 
-  return () => clearTimeout(timer);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(timer);
+    };
   }, [editUsername, isSettingsModalOpen, currentUser]);
 
   const handleSaveSettings = async () => {
@@ -283,13 +286,23 @@ export default function UserProfilePage({
   };
 
   useEffect(() => {
-    loadData();
+    const id = requestAnimationFrame(() => {
+      loadData();
+    });
+    const handleAuthChanged = () => {
+      loadData();
+    };
+    window.addEventListener("koma:auth-changed", handleAuthChanged);
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener("koma:auth-changed", handleAuthChanged);
+    };
   }, [username]);
 
   useEffect(() => {
     if (!searchQuery.trim()) {
-      setSearchResults([]);
-      return;
+      const id = requestAnimationFrame(() => setSearchResults([]));
+      return () => cancelAnimationFrame(id);
     }
     const handler = setTimeout(() => {
       setIsSearching(true);
@@ -328,7 +341,7 @@ export default function UserProfilePage({
     });
   };
 
-  const isOwner = currentUser?.username === username;
+  const isOwner = Boolean(currentUser && profile && currentUser.id === profile.id);
   const watchlistLogs = logs.filter((l) => l.status === "plan_to_watch");
   const completedLogs = logs.filter((l) => l.status === "completed");
   const watchingLogs = logs.filter((l) => l.status === "watching");
@@ -390,7 +403,9 @@ export default function UserProfilePage({
   const groupedDiary = diaryEntries.reduce((acc, item) => {
       const [y, m, d] = (item.watched_date || "").split("-").map(Number);
       const date = y && m && d ? new Date(y, m - 1, d) : new Date(item.watched_date);
-      const key = date.toLocaleString("en-US", { month: "long", year: "numeric" });
+      const key = !isNaN(date.getTime())
+        ? date.toLocaleString("en-US", { month: "long", year: "numeric" })
+        : "Undated";
       if (!acc[key]) acc[key] = [];
       acc[key].push(item);
       return acc;
@@ -600,7 +615,8 @@ export default function UserProfilePage({
                 <div className="bg-[#1E252B] rounded-2xl border border-[#2C3640] divide-y divide-white/[0.06] overflow-hidden shadow-xl">
                   {monthItems.map((item) => {
                     const [, , d] = (item.watched_date || "").split("-").map(Number);
-                    const day = d || new Date(item.watched_date).getDate();
+                    const parsedDate = new Date(item.watched_date);
+                    const day = d || (!isNaN(parsedDate.getTime()) ? parsedDate.getDate() : null);
                     const isEpisode = item.type === "episode";
                     const animeTitle = item.anime?.title_en || item.anime?.title_romaji || "Anime";
                     const thumb = item.thumbnail || item.anime?.cover_url;
@@ -613,7 +629,7 @@ export default function UserProfilePage({
                         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                           <div className="flex items-center gap-4">
                             <span className="font-mono text-sm font-black text-[#00F59B] w-6 text-center">
-                              {day < 10 ? `0${day}` : day}
+                              {day === null ? "—" : day < 10 ? `0${day}` : day}
                             </span>
 
                             <Link
@@ -677,7 +693,7 @@ export default function UserProfilePage({
                                   <div className="flex items-center gap-2 text-[10px] text-neutral-400">
                                     <span>{item.anime?.season_year}</span>
                                     <span>•</span>
-                                    <span className="capitalize">{item.status?.replace("_", " ")}</span>
+                                    <span className="capitalize">{item.status?.replace(/_/g, " ")}</span>
                                     {item.episodes_watched !== undefined && item.episodes_watched > 0 && (
                                       <>
                                         <span>•</span>
@@ -938,7 +954,9 @@ export default function UserProfilePage({
                       src={editAvatarUrl || "/avatars/avatar-1.jpg"}
                       alt="Avatar Preview"
                       onError={(e) => {
-                        e.currentTarget.src = "/avatars/avatar-1.jpg";
+                        if (!e.currentTarget.src.endsWith("/avatars/avatar-1.jpg")) {
+                          e.currentTarget.src = "/avatars/avatar-1.jpg";
+                        }
                       }}
                       className="w-16 h-16 rounded-full object-cover border-2 border-[#00F59B] shadow-[0_0_12px_rgba(0,245,155,0.25)] bg-[#1E252B]"
                     />
@@ -1207,5 +1225,26 @@ export default function UserProfilePage({
         </div>
       )}
     </div>
+  );
+}
+
+export default function UserProfilePage({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}) {
+  const resolvedParams = use(params);
+  const username = decodeURIComponent(resolvedParams.username);
+
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center">
+          <div className="w-8 h-8 border-2 border-[#00F59B] border-t-transparent rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <UserProfileContent username={username} />
+    </Suspense>
   );
 }

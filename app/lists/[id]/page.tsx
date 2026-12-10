@@ -21,11 +21,13 @@ export default function SingleListPage({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getCurrentUser().then(setCurrentUser);
-    getListById(listId).then((data) => {
-      setList(data);
-      setLoading(false);
-    });
+    getCurrentUser().then(setCurrentUser).catch(() => {});
+    getListById(listId)
+      .then((data) => {
+        setList(data);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
   }, [listId]);
 
   const handleDelete = async () => {

@@ -260,9 +260,11 @@ export async function getAnimeById(
   (AniListAnime & { nextAiringEpisode?: { episode?: number | null } | null }) | null
 > {
   if (id < 0) {
+    const tmdbApiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY;
+    if (!tmdbApiKey) return null;
     try {
       const tmdbRes = await fetch(
-        `https://api.themoviedb.org/3/tv/${Math.abs(id)}?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}`
+        `https://api.themoviedb.org/3/tv/${Math.abs(id)}?api_key=${tmdbApiKey}`
       );
       if (!tmdbRes.ok) return null;
       const item = await tmdbRes.json();
@@ -314,7 +316,7 @@ export async function getAnimeById(
             cover_url: poster || null,
             format: mapped.format || "TV",
             season_year: year || null,
-            total_episodes: mapped.episodes || null,
+            episodes: mapped.episodes || null,
           },
           { onConflict: "anilist_id" }
         );
@@ -413,34 +415,34 @@ export async function getAnimeByMalIds(malIds: number[]): Promise<Record<number,
   const BATCH_SIZE = 25;
   for (let i = 0; i < uniqueIds.length; i += BATCH_SIZE) {
     const batch = uniqueIds.slice(i, i + BATCH_SIZE);
-    const fields = batch
-      .map(
-        (malId, idx) => `
-        m${idx}: Media(idMal: ${malId}, type: ANIME) {
-          id
-          idMal
-          title { romaji english native }
-          coverImage { large extraLarge }
-          bannerImage
-          format
-          episodes
-          seasonYear
-          genres
-          averageScore
-          description
-        }`
-      )
-      .join("\n");
-
-    const query = `query { ${fields} }`;
-    try {
-      const data = await fetchAniList<Record<string, AniListAnime | null>>(query, {});
-      batch.forEach((malId, idx) => {
-        const media = data?.[`m${idx}`];
-        if (media && media.id) {
-          result[malId] = media;
+    const query = `
+      query ($idMalIn: [Int]) {
+        Page(page: 1, perPage: 25) {
+          media(idMal_in: $idMalIn, type: ANIME) {
+            id
+            idMal
+            title { romaji english native }
+            coverImage { large extraLarge }
+            bannerImage
+            format
+            episodes
+            seasonYear
+            genres
+            averageScore
+            description
+          }
         }
+      }
+    `;
+    try {
+      const data = await fetchAniList<{ Page: { media: AniListAnime[] } }>(query, {
+        idMalIn: batch,
       });
+      for (const media of data?.Page?.media || []) {
+        if (media && media.id && media.idMal) {
+          result[media.idMal] = media;
+        }
+      }
     } catch (err) {
       console.warn("Error mapping MAL IDs batch:", err);
     }
@@ -691,9 +693,11 @@ export async function getSeriesSegments(currentAnime: AniListAnime): Promise<Ser
   }
 
   if (currentAnime.id < 0) {
+    const tmdbApiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY;
+    if (!tmdbApiKey) return [];
     try {
       const tmdbRes = await fetch(
-        `https://api.themoviedb.org/3/tv/${Math.abs(currentAnime.id)}?api_key=${process.env.NEXT_PUBLIC_TMDB_API_KEY}`
+        `https://api.themoviedb.org/3/tv/${Math.abs(currentAnime.id)}?api_key=${tmdbApiKey}`
       );
       if (!tmdbRes.ok) return [];
       const show = await tmdbRes.json();
@@ -898,13 +902,16 @@ export interface EpisodeMetadata {
 
 function parseStreamingEpisodeInfo(rawTitle: string | undefined, fallbackIdx: number): { num: number; cleanTitle: string } {
   if (!rawTitle) return { num: fallbackIdx + 1, cleanTitle: `Episode ${fallbackIdx + 1}` };
-  const match = rawTitle.match(/^(?:Episode|Ep\.?)\s*(\d+)\s*(?:[-–—:]\s*(.+))?$/i);
+  const match = rawTitle.match(/^(?:Episode|Ep\.?)\s*(\d+(?:\.\d+)?)\s*(?:[-–—:]\s*(.+))?$/i);
   if (match) {
-    const num = parseInt(match[1], 10);
+    const parsed = Number(match[1]);
+    if (!Number.isInteger(parsed)) {
+      return { num: -1, cleanTitle: rawTitle.trim() };
+    }
     const rest = (match[2] || "").trim();
     return {
-      num,
-      cleanTitle: rest || `Episode ${num}`,
+      num: parsed,
+      cleanTitle: rest || `Episode ${parsed}`,
     };
   }
   return { num: fallbackIdx + 1, cleanTitle: rawTitle.trim() };
@@ -919,6 +926,7 @@ export async function getSeriesEpisodesMetadata(anime: AniListAnime): Promise<Re
   // 1. Seed from AniList streamingEpisodes
   (anime.streamingEpisodes || []).forEach((ep, idx) => {
     const { num, cleanTitle } = parseStreamingEpisodeInfo(ep.title, idx);
+    if (num <= 0) return;
     result[num] = {
       number: num,
       title: cleanTitle,
@@ -930,9 +938,15 @@ export async function getSeriesEpisodesMetadata(anime: AniListAnime): Promise<Re
 
   // 2. Fetch real episode names from internal /api/anime/[anilistId]/episodes route
   try {
+    const serverSiteUrl =
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
+    if (typeof window === "undefined" && !serverSiteUrl && process.env.NODE_ENV !== "development") {
+      return result;
+    }
     const baseUrl =
       typeof window === "undefined"
-        ? process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
+        ? serverSiteUrl || "http://localhost:3000"
         : "";
     const params = new URLSearchParams();
     if (anime.idMal) params.set("idMal", String(anime.idMal));

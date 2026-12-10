@@ -34,11 +34,12 @@ const KITSU_HEADERS = {
   "Content-Type": "application/vnd.api+json",
 };
 
-function getSupabaseServerClient() {
+function getSupabaseServerClient(requireServiceRole = false) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key = requireServiceRole
+    ? process.env.SUPABASE_SERVICE_ROLE_KEY
+    : process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key || url.includes("your-project-id")) {
     return null;
@@ -55,12 +56,19 @@ function parseStreamingEpisodeTitle(
 ): { num: number; cleanTitle: string } {
   const match = rawTitle.match(/^Episode\s+(\d+(?:\.\d+)?)\s*[-:]\s*(.+)$/i);
   if (match) {
-    return { num: Math.floor(Number(match[1])), cleanTitle: match[2].trim() };
+    const parsed = Number(match[1]);
+    if (!Number.isInteger(parsed)) {
+      return { num: -1, cleanTitle: match[2].trim() };
+    }
+    return { num: parsed, cleanTitle: match[2].trim() };
   }
   const numOnly = rawTitle.match(/^Episode\s+(\d+(?:\.\d+)?)$/i);
   if (numOnly) {
-    const n = Math.floor(Number(numOnly[1]));
-    return { num: n, cleanTitle: `Episode ${n}` };
+    const parsed = Number(numOnly[1]);
+    if (!Number.isInteger(parsed)) {
+      return { num: -1, cleanTitle: rawTitle.trim() };
+    }
+    return { num: parsed, cleanTitle: `Episode ${parsed}` };
   }
   return { num: fallbackIdx + 1, cleanTitle: rawTitle.trim() };
 }
@@ -273,6 +281,9 @@ export async function GET(
     try {
       const tmdbId = Math.abs(anilistId);
       const apiKey = process.env.NEXT_PUBLIC_TMDB_API_KEY;
+      if (!apiKey) {
+        return NextResponse.json({ episodes: [], cached: false });
+      }
       const showRes = await fetch(
         `https://api.themoviedb.org/3/tv/${tmdbId}?api_key=${apiKey}`,
         { next: { revalidate: 3600 } }
@@ -437,9 +448,10 @@ export async function GET(
   );
 
   // 4. Upsert merged real episode titles into episode_cache (without empty placeholders)
-  if (supabase && realEpisodes.length > 0) {
+  const supabaseAdmin = getSupabaseServerClient(true);
+  if (supabaseAdmin && realEpisodes.length > 0) {
     try {
-      const { error: upsertError } = await supabase
+      const { error: upsertError } = await supabaseAdmin
         .from("episode_cache")
         .upsert(realEpisodes, {
           onConflict: "anilist_id,episode_number",
@@ -454,16 +466,16 @@ export async function GET(
   }
 
   // 5. Update anime_cache.episodes when effectiveEpisodeCount exceeds cached count
-  if (supabase && effectiveEpisodeCount > 0) {
+  if (supabaseAdmin && effectiveEpisodeCount > 0) {
     try {
-      const { data: cachedAnime } = await supabase
+      const { data: cachedAnime } = await supabaseAdmin
         .from("anime_cache")
         .select("episodes")
         .eq("anilist_id", anilistId)
         .maybeSingle();
 
       if (cachedAnime && effectiveEpisodeCount > (cachedAnime.episodes || 0)) {
-        await supabase
+        await supabaseAdmin
           .from("anime_cache")
           .update({ episodes: effectiveEpisodeCount })
           .eq("anilist_id", anilistId);

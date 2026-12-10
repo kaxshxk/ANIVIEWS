@@ -67,17 +67,22 @@ export default function EpisodeDetailPage({
   const [epMeta, setEpMeta] = useState<EpisodeMetadata | null>(null);
 
   const reloadData = () => {
-    if (!anilistId || isNaN(anilistId) || !episodeNumber || isNaN(episodeNumber)) return;
-
-    getAnimeById(anilistId).then((data) => {
-      setAnime(data);
+    if (!anilistId || isNaN(anilistId) || !episodeNumber || isNaN(episodeNumber)) {
       setLoading(false);
-      if (data) {
-        getSeriesEpisodesMetadata(data).then((metaMap) => {
-          setEpMeta(metaMap[episodeNumber] || null);
-        });
-      }
-    });
+      return;
+    }
+
+    getAnimeById(anilistId)
+      .then((data) => {
+        setAnime(data);
+        setLoading(false);
+        if (data) {
+          getSeriesEpisodesMetadata(data).then((metaMap) => {
+            setEpMeta(metaMap[episodeNumber] || null);
+          });
+        }
+      })
+      .catch(() => setLoading(false));
 
     getUserEpisodeLog(anilistId, episodeNumber).then(setUserLog);
     getEpisodeLogs({ anilistId, episodeNumber }).then((logs) =>
@@ -89,9 +94,12 @@ export default function EpisodeDetailPage({
   };
 
   useEffect(() => {
-    setEpMeta(null);
-    setUserLog(null);
-    reloadData();
+    const id = requestAnimationFrame(() => {
+      setEpMeta(null);
+      setUserLog(null);
+      reloadData();
+    });
+    return () => cancelAnimationFrame(id);
   }, [anilistId, episodeNumber]);
 
   if (loading) {

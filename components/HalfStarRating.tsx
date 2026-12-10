@@ -67,7 +67,7 @@ export const HalfStarRating: React.FC<HalfStarRatingProps> = ({
           return (
             <div
               key={index}
-              className={`relative cursor-${readOnly ? "default" : "pointer"} shrink-0`}
+              className={`relative ${readOnly ? "cursor-default" : "cursor-pointer"} shrink-0`}
               style={{ width: px, height: px }}
               onMouseMove={(e) => handleMouseMove(index, e)}
               onClick={(e) => handleClick(index, e)}
