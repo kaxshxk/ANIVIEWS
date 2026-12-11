@@ -17,10 +17,6 @@ export const metadata: Metadata = {
   description:
     "An elevated social anime tracking platform. Visual timeline, half-star logs, episode micro-reviews, threaded discussions, and custom collections.",
   keywords: ["anime", "diary", "letterboxd", "anilist", "reviews", "aniviews"],
-  icons: {
-    icon: "/main-logo.png",
-    apple: "/main-logo.png",
-  },
 };
 
 export default function RootLayout({
