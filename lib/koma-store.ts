@@ -1380,6 +1380,13 @@ export async function getUserUnifiedDiary(userId: string): Promise<UnifiedActivi
   );
 }
 
+export class UsernameCheckError extends Error {
+  constructor(message = "Couldn't verify username availability. Please try again.") {
+    super(message);
+    this.name = "UsernameCheckError";
+  }
+}
+
 export async function isUsernameAvailable(username: string, currentUserId: string): Promise<boolean> {
   const clean = username.trim().toLowerCase();
   if (!clean) return false;
@@ -1424,7 +1431,11 @@ export async function isUsernameAvailable(username: string, currentUserId: strin
       }
     } catch (e) {
       console.warn("Supabase username check:", e);
-      return false;
+      throw new UsernameCheckError(
+        e instanceof Error && e.message
+          ? `Couldn't verify username availability: ${e.message}`
+          : "Couldn't verify username availability. Please try again."
+      );
     }
   }
 
@@ -1435,23 +1446,105 @@ export async function updateProfile(updates: Partial<Profile>): Promise<Profile>
   const current = await getCurrentUser();
   if (!current) throw new Error("You must be signed in to update your profile.");
 
-  if (updates.username && updates.username.trim().toLowerCase() !== current.username.toLowerCase()) {
-    const available = await isUsernameAvailable(updates.username, current.id);
+  const newUsername = updates.username
+    ? updates.username.trim().toLowerCase()
+    : current.username;
+  const usernameChanged = newUsername !== current.username.toLowerCase();
+
+  if (updates.username && usernameChanged) {
+    const available = await isUsernameAvailable(newUsername, current.id);
     if (!available) {
-      throw new Error(`Username @${updates.username} is already taken by another archivist.`);
+      throw new Error(`Username @${newUsername} is already taken by another archivist.`);
     }
   }
 
   const updated: Profile = {
     ...current,
     ...updates,
-    username: updates.username ? updates.username.trim().toLowerCase() : current.username,
+    username: newUsername,
   };
 
   const supabase = createClient();
   if (supabase) {
+    let updatedAuthViaAdmin = false;
+
+    if (usernameChanged) {
+      const newEmail = `${newUsername}@aniviews.app`;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+
+      if (accessToken) {
+        try {
+          const res = await fetch("/api/profile/username", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({ username: newUsername }),
+          });
+          const payload = (await res.json().catch(() => ({}))) as {
+            updatedViaAdmin?: boolean;
+            error?: string;
+          };
+          if (!res.ok) {
+            throw new Error(payload.error || "Failed to update sign-in username.");
+          }
+          if (payload.updatedViaAdmin) {
+            updatedAuthViaAdmin = true;
+            await supabase.auth.refreshSession().catch(() => {});
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message !== "Failed to fetch") {
+            throw err;
+          }
+        }
+      }
+
+      if (!updatedAuthViaAdmin) {
+        const { data: authData, error: authError } = await supabase.auth.updateUser({
+          email: newEmail,
+          data: { username: newUsername },
+        });
+        if (authError) {
+          throw new Error(authError.message);
+        }
+        if (authData.user?.email?.toLowerCase() !== newEmail) {
+          throw new Error(
+            "Username change requires email confirmation in Supabase, which would break sign-in. Configure SUPABASE_SERVICE_ROLE_KEY or disable email confirmation for email changes."
+          );
+        }
+      }
+    }
+
     const { error } = await supabase.from("profiles").upsert(updated);
     if (error) {
+      if (usernameChanged) {
+        // Roll back auth email/username if profile upsert fails
+        const oldUsername = current.username.toLowerCase();
+        const oldEmail = `${oldUsername}@aniviews.app`;
+        if (updatedAuthViaAdmin) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData.session?.access_token;
+          if (token) {
+            await fetch("/api/profile/username", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ username: oldUsername }),
+            }).catch(() => {});
+          }
+        } else {
+          await supabase.auth
+            .updateUser({
+              email: oldEmail,
+              data: { username: oldUsername },
+            })
+            .catch(() => {});
+        }
+      }
       throw new Error(error.message);
     }
   }
@@ -1578,6 +1671,7 @@ export async function saveList(listData: {
 }): Promise<CustomList> {
   const currentUser = await getCurrentUser();
   if (!currentUser) throw new Error("You must be signed in to save a list.");
+  const isUpdate = Boolean(listData.id);
   const listId = listData.id || crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -1586,43 +1680,79 @@ export async function saveList(listData: {
     .map((item) => item.anime?.cover_url)
     .filter(Boolean) as string[];
 
-  const newList: CustomList = {
-    id: listId,
-    user_id: currentUser.id,
-    title: listData.title,
-    description: listData.description,
-    is_ranked: listData.is_ranked,
-    created_at: now,
-    items_count: listData.items.length,
-    preview_covers: previewCovers,
-    items: listData.items.map((item, index) => ({
-      id: crypto.randomUUID(),
-      list_id: listId,
-      anilist_id: item.anilist_id,
-      position: item.position ?? index + 1,
-      notes: item.notes || "",
-      anime: item.anime || null,
-    })),
-    user: currentUser,
-  };
-
   const supabase = createClient();
   if (supabase) {
-    const { error: listError } = await supabase.from("lists").upsert({
+    let existingCreatedAt = now;
+    const existingItemIdByAnilistId = new Map<number, string>();
+
+    if (isUpdate) {
+      const [{ data: existingList }, { data: existingItems }] = await Promise.all([
+        supabase.from("lists").select("created_at").eq("id", listId).maybeSingle(),
+        supabase.from("list_items").select("id, anilist_id").eq("list_id", listId),
+      ]);
+      if (existingList?.created_at) {
+        existingCreatedAt = existingList.created_at;
+      }
+      for (const item of existingItems || []) {
+        existingItemIdByAnilistId.set(item.anilist_id, item.id);
+      }
+    }
+
+    const newList: CustomList = {
+      id: listId,
+      user_id: currentUser.id,
+      title: listData.title,
+      description: listData.description,
+      is_ranked: listData.is_ranked,
+      created_at: existingCreatedAt,
+      items_count: listData.items.length,
+      preview_covers: previewCovers,
+      items: listData.items.map((item, index) => ({
+        id: existingItemIdByAnilistId.get(item.anilist_id) || crypto.randomUUID(),
+        list_id: listId,
+        anilist_id: item.anilist_id,
+        position: item.position ?? index + 1,
+        notes: item.notes || "",
+        anime: item.anime || null,
+      })),
+      user: currentUser,
+    };
+
+    const listPayload: {
+      id: string;
+      user_id: string;
+      title: string;
+      description: string;
+      is_ranked: boolean;
+      created_at?: string;
+    } = {
       id: newList.id,
       user_id: currentUser.id,
       title: newList.title,
       description: newList.description,
       is_ranked: newList.is_ranked,
-    });
+    };
+    if (!isUpdate) {
+      listPayload.created_at = now;
+    }
+
+    const { error: listError } = await supabase.from("lists").upsert(listPayload);
     if (listError) throw new Error(listError.message);
 
-    // Replace list_items: delete existing items first to avoid UNIQUE (list_id, anilist_id) collisions
-    const { error: deleteError } = await supabase
-      .from("list_items")
-      .delete()
-      .eq("list_id", newList.id);
-    if (deleteError) throw new Error(deleteError.message);
+    if (isUpdate) {
+      const keptAnilistIds = new Set((newList.items || []).map((item) => item.anilist_id));
+      const removedIds = Array.from(existingItemIdByAnilistId.entries())
+        .filter(([anilistId]) => !keptAnilistIds.has(anilistId))
+        .map(([, id]) => id);
+
+      if (removedIds.length > 0) {
+        const { error: deleteError } = await supabase
+          .from("list_items")
+          .delete()
+          .in("id", removedIds);
+        if (deleteError) throw new Error(deleteError.message);
+      }
+    }
 
     if (newList.items && newList.items.length > 0) {
       const animeToCache = newList.items
@@ -1635,16 +1765,17 @@ export async function saveList(listData: {
         );
       }
 
-      const { error: insertError } = await supabase.from("list_items").insert(
+      const { error: upsertItemsError } = await supabase.from("list_items").upsert(
         newList.items.map((item) => ({
           id: item.id,
           list_id: newList.id,
           anilist_id: item.anilist_id,
           position: item.position,
           notes: item.notes,
-        }))
+        })),
+        { onConflict: "id" }
       );
-      if (insertError) throw new Error(insertError.message);
+      if (upsertItemsError) throw new Error(upsertItemsError.message);
     }
 
     return newList;
@@ -1652,6 +1783,32 @@ export async function saveList(listData: {
 
   const storedLists = getStoredLists();
   const existingIdx = storedLists.findIndex((l) => l.id === listId);
+  const existingLocal = existingIdx >= 0 ? storedLists[existingIdx] : null;
+  const existingLocalItemIds = new Map<number, string>();
+  for (const item of existingLocal?.items || []) {
+    existingLocalItemIds.set(item.anilist_id, item.id);
+  }
+
+  const newList: CustomList = {
+    id: listId,
+    user_id: currentUser.id,
+    title: listData.title,
+    description: listData.description,
+    is_ranked: listData.is_ranked,
+    created_at: existingLocal?.created_at || now,
+    items_count: listData.items.length,
+    preview_covers: previewCovers,
+    items: listData.items.map((item, index) => ({
+      id: existingLocalItemIds.get(item.anilist_id) || crypto.randomUUID(),
+      list_id: listId,
+      anilist_id: item.anilist_id,
+      position: item.position ?? index + 1,
+      notes: item.notes || "",
+      anime: item.anime || null,
+    })),
+    user: currentUser,
+  };
+
   if (existingIdx >= 0) {
     storedLists[existingIdx] = newList;
   } else {
@@ -1676,12 +1833,15 @@ export async function deleteList(listId: string): Promise<boolean> {
 }
 
 // Compute 10-bar rating histogram (0.5 to 5.0 in 0.5 increments)
-export async function getCommunityRatingDistribution(anilistId: number): Promise<{
+export async function getCommunityRatingDistribution(
+  anilistId: number,
+  prefetchedLogs?: WatchLog[]
+): Promise<{
   distribution: Array<{ rating: number; count: number; percentage: number }>;
   totalRatings: number;
   averageRating: number | null;
 }> {
-  const logs = await getWatchLogs({ anilistId });
+  const logs = prefetchedLogs ?? (await getWatchLogs({ anilistId }));
   const counts: Record<number, number> = {
     0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
     3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
@@ -1714,6 +1874,80 @@ export async function getCommunityRatingDistribution(anilistId: number): Promise
   };
 }
 
+export async function getLedgerTelemetry(): Promise<{
+  totalLogs: number;
+  positiveSentimentPercent: number | null;
+} | null> {
+  try {
+    const logs = await getWatchLogs({});
+    const rated = logs.filter((l) => l.rating !== null && l.rating !== undefined);
+    const positive = rated.filter((l) => (l.rating || 0) >= 3.5);
+    return {
+      totalLogs: logs.length,
+      positiveSentimentPercent:
+        rated.length > 0 ? (positive.length / rated.length) * 100 : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function computeEpisodesWatched(
+  logs: Array<{
+    anilist_id: number;
+    status?: string | null;
+    episodes_watched?: number | null;
+    rating?: number | null;
+    anime?: { format?: string | null; episodes?: number | null } | null;
+  }>,
+  episodeLogs: Array<{
+    anilist_id: number;
+    episode_number: number;
+  }>
+): number {
+  const seriesEpisodesByAnilistId = new Map<number, number>();
+
+  for (const log of logs) {
+    const isMovie = (log.anime?.format || "").toUpperCase() === "MOVIE";
+    const eps = isMovie
+      ? log.status === "completed" ||
+        log.rating !== null ||
+        (log.episodes_watched || 0) > 0
+        ? 1
+        : 0
+      : Math.max(
+          log.episodes_watched || 0,
+          log.status === "completed" ? log.anime?.episodes || 0 : 0
+        );
+
+    const prev = seriesEpisodesByAnilistId.get(log.anilist_id) ?? 0;
+    seriesEpisodesByAnilistId.set(log.anilist_id, Math.max(prev, eps));
+  }
+
+  const episodeOnlyByAnilistId = new Map<number, Set<number>>();
+  for (const epLog of episodeLogs) {
+    if (seriesEpisodesByAnilistId.has(epLog.anilist_id)) {
+      continue;
+    }
+    let epSet = episodeOnlyByAnilistId.get(epLog.anilist_id);
+    if (!epSet) {
+      epSet = new Set<number>();
+      episodeOnlyByAnilistId.set(epLog.anilist_id, epSet);
+    }
+    epSet.add(epLog.episode_number);
+  }
+
+  let total = 0;
+  for (const count of seriesEpisodesByAnilistId.values()) {
+    total += count;
+  }
+  for (const epSet of episodeOnlyByAnilistId.values()) {
+    total += epSet.size;
+  }
+
+  return total;
+}
+
 export async function getUserStats(userId: string): Promise<{
   totalAnime: number;
   episodesWatched: number;
@@ -1724,33 +1958,15 @@ export async function getUserStats(userId: string): Promise<{
   const episodeLogs = await getEpisodeLogs({ userId });
   const lists = await getLists(userId);
 
-  let episodesWatched = 0;
-  const seriesWithWatchedCount = new Set<number>();
+  const episodesWatched = computeEpisodesWatched(logs, episodeLogs);
   const ratingCounts: Record<number, number> = {
     0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0, 2.5: 0,
     3.0: 0, 3.5: 0, 4.0: 0, 4.5: 0, 5.0: 0,
   };
 
   for (const log of logs) {
-    const isMovie = (log.anime?.format || "").toUpperCase() === "MOVIE";
-    if (!isMovie) {
-      const eps = log.episodes_watched || 0;
-      if (eps > 0) {
-        episodesWatched += eps;
-        seriesWithWatchedCount.add(log.anilist_id);
-      }
-    } else if (isMovie && log.rating !== null) {
-      episodesWatched += 1;
-    }
-
     if (log.rating && ratingCounts[log.rating] !== undefined) {
       ratingCounts[log.rating] += 1;
-    }
-  }
-
-  for (const epLog of episodeLogs) {
-    if (epLog.rating !== null && !seriesWithWatchedCount.has(epLog.anilist_id)) {
-      episodesWatched += 1;
     }
   }
 

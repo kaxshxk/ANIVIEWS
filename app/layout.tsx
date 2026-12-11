@@ -3,6 +3,8 @@ import { Montserrat } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 import { DarkModeSpidersCanvas } from "@/components/DarkModeSpidersCanvas";
+import { Analytics } from "@vercel/analytics/next";
+import { CustomerSupportButton } from "@/components/CustomerSupportButton";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -80,12 +82,12 @@ export default function RootLayout({
         <footer className="aniviews-footer py-8 px-4 text-xs text-[#9AB0C2] relative z-10">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src="/main-logo.png" alt="ANIVIEWS Logo" className="h-24 w-auto object-contain" />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/text.png" alt="ANIVIEWS" className="h-12 w-auto object-contain" />
-                <span className="text-[10px] font-mono text-[#9AB0C2]">ARCHIVE</span>
+                <img src="/text.png" alt="ANIVIEWS" className="h-12 w-auto object-contain -ml-2.5" />
+                <span className="ml-2.5 text-[10px] font-mono text-[#9AB0C2]">ARCHIVE</span>
               </div>
               <span className="text-[#677B8C]">•</span>
               <span className="text-[#9AB0C2]">Visual Anime Diary & Editorial Ledger</span>
@@ -103,10 +105,11 @@ export default function RootLayout({
                 PUBLIC API
               </a>
               <span>•</span>
-              <span className="text-[#00E054] font-semibold">[ ONLINE ]</span>
+              <CustomerSupportButton />
             </div>
           </div>
         </footer>
+        <Analytics />
       </body>
     </html>
   );

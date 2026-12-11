@@ -84,8 +84,11 @@ function padRemainingEpisodes(
     byNum.set(row.episode_number, row);
   }
 
-  const start = Math.max(1, airedCount + 1);
-  for (let ep = start; ep <= totalEpisodes; ep++) {
+  // Fill every missing episode from 1..limit; for releasing shows (0 < airedCount < totalEpisodes),
+  // cap at airedCount so we don't invent unaired episodes.
+  const limit =
+    airedCount > 0 && airedCount < totalEpisodes ? airedCount : totalEpisodes;
+  for (let ep = 1; ep <= limit; ep++) {
     if (!byNum.has(ep)) {
       byNum.set(ep, {
         anilist_id: anilistId,
@@ -311,24 +314,39 @@ export async function GET(
         })
       );
 
+      // episode_cache is keyed by (anilist_id, episode_number), so we assign a
+      // sequential global episode_number across seasons and prefix multi-season titles with SxEy.
       let flatIndex = 0;
-      const tmdbEpisodes: CachedEpisodeRow[] = seasonPayloads.flat().map(
-        (ep: { name?: string | null; air_date?: string | null }) => {
-          flatIndex += 1;
-          return {
-            anilist_id: anilistId,
-            episode_number: flatIndex,
-            title: ep.name?.trim() || `Episode ${flatIndex}`,
-            title_japanese: null,
-            aired: ep.air_date || null,
-            filler: false,
-            recap: false,
-          };
+      const multiSeason = seasonNumbers.length > 1;
+      const tmdbEpisodes: CachedEpisodeRow[] = seasonPayloads.flatMap(
+        (seasonEps, idx) => {
+          const seasonNum = seasonNumbers[idx];
+          return (
+            seasonEps as Array<{
+              episode_number?: number;
+              name?: string | null;
+              air_date?: string | null;
+            }>
+          ).map((ep, epIdx) => {
+            flatIndex += 1;
+            const epInSeason = ep.episode_number ?? epIdx + 1;
+            const baseTitle = ep.name?.trim() || `Episode ${epInSeason}`;
+            return {
+              anilist_id: anilistId,
+              episode_number: flatIndex,
+              title: multiSeason ? `S${seasonNum}E${epInSeason} · ${baseTitle}` : baseTitle,
+              title_japanese: null,
+              aired: ep.air_date || null,
+              filler: false,
+              recap: false,
+            };
+          });
         }
       );
 
-      if (supabase && tmdbEpisodes.length > 0) {
-        await supabase
+      const adminSupabase = getSupabaseServerClient(true);
+      if (adminSupabase && tmdbEpisodes.length > 0) {
+        await adminSupabase
           .from("episode_cache")
           .upsert(tmdbEpisodes, { onConflict: "anilist_id,episode_number" });
       }

@@ -43,6 +43,7 @@ import { HalfStarRating } from "@/components/HalfStarRating";
 import { PosterCard } from "@/components/PosterCard";
 import { SpoilerReviewText } from "@/components/SpoilerReviewText";
 import { ReviewThread } from "@/components/ReviewThread";
+import { CustomerSupportButton } from "@/components/CustomerSupportButton";
 import { Profile, WatchLog, CustomList, AniListAnime } from "@/types/koma";
 
 const AVATAR_PRESETS = [
@@ -371,8 +372,9 @@ function UserProfileContent({
           anilist_id: anime.id,
           status: statusModalTarget,
           episodes_watched:
-            existing?.episodes_watched ??
-            (statusModalTarget === "completed" ? anime.episodes || 0 : 0),
+            statusModalTarget === "completed"
+              ? Math.max(existing?.episodes_watched || 0, anime.episodes || 0)
+              : existing?.episodes_watched ?? 0,
           rating: existing?.rating ?? null,
           liked: existing?.liked ?? false,
           rewatch: existing?.rewatch ?? false,
@@ -386,6 +388,9 @@ function UserProfileContent({
         const filtered = prev.filter((l) => l.anilist_id !== anime.id);
         return [updated, ...filtered];
       });
+      if (profile?.id) {
+        getUserStats(profile.id).then(setStats).catch(console.error);
+      }
       setStatusModalTarget(null);
       setStatusSearchQuery("");
       setStatusSearchResults([]);
@@ -444,7 +449,7 @@ function UserProfileContent({
                 "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
               }
               alt={profile?.username || "user"}
-              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 border-[#00F59B] shadow-[0_0_16px_rgba(0,245,155,0.3)]"
+              className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover border-2 border-transparent"
             />
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -500,16 +505,6 @@ function UserProfileContent({
               Your Favorites
             </h2>
           </div>
-          {(profile?.four_favorites?.length || 0) > 4 && (
-            <button
-              onClick={() => setShowAllFavorites((prev) => !prev)}
-              className="text-xs text-neutral-400 hover:text-[#00F59B] transition-colors"
-            >
-              {showAllFavorites
-                ? "Show less"
-                : `View all (${profile?.four_favorites?.length})`}
-            </button>
-          )}
         </div>
 
         {favoriteAnime.length === 0 ? (
@@ -656,7 +651,7 @@ function UserProfileContent({
                                     e.currentTarget.src = fallback;
                                   }
                                 }}
-                                className="w-12 h-16 object-cover rounded-lg shadow border border-white/[0.08] shrink-0"
+                                className="w-12 h-16 object-cover rounded-none shadow border border-white/[0.08] shrink-0"
                               />
                             </Link>
 
@@ -908,7 +903,7 @@ function UserProfileContent({
                         key={idx}
                         src={cover}
                         alt="preview"
-                        className="w-12 h-16 object-cover rounded-lg shadow-md border-2 border-[#0D1015]"
+                        className="w-12 h-16 object-cover rounded-none shadow-md border-2 border-[#0D1015]"
                       />
                     ))}
                     <span className="pl-6 text-[10px] text-neutral-400 font-bold">
@@ -958,7 +953,7 @@ function UserProfileContent({
                           e.currentTarget.src = "/avatars/avatar-1.jpg";
                         }
                       }}
-                      className="w-16 h-16 rounded-full object-cover border-2 border-[#00F59B] shadow-[0_0_12px_rgba(0,245,155,0.25)] bg-[#1E252B]"
+                      className="w-16 h-16 rounded-full object-cover border-2 border-transparent bg-[#1E252B]"
                     />
                     <div className="absolute inset-0 bg-black/45 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                       <Camera className="w-4 h-4 text-white" />
@@ -1198,7 +1193,7 @@ function UserProfileContent({
                       <img
                         src={anime.coverImage.medium || anime.coverImage.large}
                         alt={anime.title.english || anime.title.romaji}
-                        className="w-10 h-14 object-cover rounded"
+                        className="w-10 h-14 object-cover rounded-none"
                       />
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-white truncate">
@@ -1224,6 +1219,11 @@ function UserProfileContent({
           </div>
         </div>
       )}
+
+      <footer className="mt-12 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-4 text-[11px] font-mono text-[#9AB0C2]">
+        <span>ANIVIEWS PROFILE</span>
+        <CustomerSupportButton />
+      </footer>
     </div>
   );
 }

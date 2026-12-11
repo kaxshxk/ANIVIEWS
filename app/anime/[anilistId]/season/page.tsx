@@ -4,7 +4,6 @@ import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Star,
   Heart,
   Plus,
   CheckCircle,
@@ -100,6 +99,7 @@ export default function SeasonRatingPage({
       reloadData();
     });
     return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anilistId]);
 
   if (loading) {
@@ -221,7 +221,7 @@ export default function SeasonRatingPage({
             <img
               src={anime.coverImage.large}
               alt={animeTitle}
-              className="w-20 sm:w-24 aspect-[3/4] object-cover rounded-xl border border-[#2C3640] shrink-0 shadow-lg"
+              className="w-20 sm:w-24 aspect-[3/4] object-cover rounded-none border border-[#2C3640] shrink-0 shadow-lg"
             />
           )}
 
@@ -369,6 +369,7 @@ export default function SeasonRatingPage({
           onClose={() => setIsLogModalOpen(false)}
           onLogSaved={reloadData}
           onLogDeleted={reloadData}
+          defaultCompleted
         />
       )}
     </div>

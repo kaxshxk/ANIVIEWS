@@ -106,20 +106,26 @@ function NavbarContent() {
       return () => cancelAnimationFrame(id);
     }
 
+    let cancelled = false;
     const handler = setTimeout(() => {
       setIsSearching(true);
       searchAnime({ query: searchQuery.trim(), page: 1, perPage: 5 })
         .then((res) => {
+          if (cancelled) return;
           setSearchResults(res.media || []);
           setIsSearching(false);
         })
         .catch(() => {
+          if (cancelled) return;
           setSearchResults([]);
           setIsSearching(false);
         });
     }, 280);
 
-    return () => clearTimeout(handler);
+    return () => {
+      cancelled = true;
+      clearTimeout(handler);
+    };
   }, [searchQuery]);
 
   // Close dropdowns when clicking outside
@@ -174,7 +180,7 @@ function NavbarContent() {
           
           {/* Brand Mark & Desktop Navigation */}
           <div className="flex items-center gap-6 lg:gap-8">
-            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+            <Link href="/" className="flex items-center group shrink-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/main-logo.png"
@@ -185,7 +191,7 @@ function NavbarContent() {
               <img
                 src="/text.png"
                 alt="ANIVIEWS"
-                className="h-16 w-auto object-contain"
+                className="h-16 w-auto object-contain -ml-2.5"
               />
             </Link>
 
@@ -278,7 +284,7 @@ function NavbarContent() {
                             <img
                               src={coverUrl}
                               alt={title}
-                              className="w-8 h-11 object-cover rounded shadow shrink-0 border border-[#2C3640]"
+                              className="w-8 h-11 object-cover rounded-none shadow shrink-0 border border-[#2C3640]"
                             />
                             <div className="flex-1 min-w-0">
                               <p className="text-xs font-bold text-white group-hover:text-[#00E054] truncate transition-colors">

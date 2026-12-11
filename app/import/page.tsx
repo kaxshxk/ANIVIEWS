@@ -23,6 +23,7 @@ interface ImportItem {
   title: string;
   status: WatchStatus;
   rewatch: boolean;
+  favourite?: boolean;
   rating: number | null;
   episodesWatched: number;
   episodesTotal?: number;
@@ -104,6 +105,7 @@ export default function ImportPage() {
           title: entry.media.title.english || entry.media.title.romaji,
           status,
           rewatch: rewatch || (entry.repeat || 0) > 0,
+          favourite: Boolean((entry.media as { isFavourite?: boolean })?.isFavourite),
           rating: normalizeScore(entry.score),
           episodesWatched: entry.progress || 0,
           episodesTotal: entry.media.episodes || undefined,
@@ -277,7 +279,7 @@ export default function ImportPage() {
                 status: item.status,
                 episodes_watched: item.episodesWatched,
                 rating: item.rating,
-                liked: item.rating !== null && item.rating >= 4.0,
+                liked: Boolean(item.favourite) || (item.rating !== null && item.rating >= 4.0),
                 rewatch: item.rewatch,
                 review_text: importNotes ? item.notes || null : null,
                 watched_date: item.watchedDate || todayLocal(),
@@ -511,12 +513,15 @@ export default function ImportPage() {
               >
                 <div className="flex items-center gap-3 overflow-hidden">
                   <span className="text-[#677B8C] font-mono w-6">#{index + 1}</span>
+                  {item.favourite && (
+                    <span className="text-[#FF8000] text-[11px]" title="Favourite">♥</span>
+                  )}
                   {item.coverUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={item.coverUrl}
                       alt="poster"
-                      className="w-7 h-10 object-cover rounded shadow border border-[#2C3640]"
+                      className="w-7 h-10 object-cover rounded-none shadow border border-[#2C3640]"
                     />
                   )}
                   <div className="overflow-hidden">

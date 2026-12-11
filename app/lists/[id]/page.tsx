@@ -161,7 +161,7 @@ export default function SingleListPage({
                   <img
                     src={coverUrl}
                     alt={animeTitle}
-                    className="w-16 h-24 sm:w-20 sm:h-28 object-cover rounded-xl shadow border border-[#2C3640] group-hover:scale-105 transition-transform"
+                    className="w-16 h-24 sm:w-20 sm:h-28 object-cover rounded-none shadow border border-[#2C3640] group-hover:scale-105 transition-transform"
                   />
                 </Link>
 

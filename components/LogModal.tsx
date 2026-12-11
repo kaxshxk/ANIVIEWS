@@ -12,6 +12,7 @@ interface LogModalProps {
   onClose: () => void;
   onLogSaved?: (log: WatchLog) => void;
   onLogDeleted?: (logId: string) => void;
+  defaultCompleted?: boolean;
 }
 
 export const LogModal: React.FC<LogModalProps> = ({
@@ -20,6 +21,7 @@ export const LogModal: React.FC<LogModalProps> = ({
   onClose,
   onLogSaved,
   onLogDeleted,
+  defaultCompleted = false,
 }) => {
   const [existingLogId, setExistingLogId] = useState<string | null>(null);
   const [status, setStatus] = useState<WatchStatus>("completed");
@@ -49,21 +51,28 @@ export const LogModal: React.FC<LogModalProps> = ({
       if (!isMounted) return;
       if (log) {
         setExistingLogId(log.id);
-        setStatus(log.status);
+        const shouldComplete = defaultCompleted && log.status !== "completed";
+        setStatus(shouldComplete ? "completed" : log.status);
         setRating(log.rating);
         setLiked(log.liked);
         setRewatch(log.rewatch);
-        setEpisodesWatched(log.episodes_watched);
+        setEpisodesWatched(
+          shouldComplete
+            ? Math.max(log.episodes_watched || 0, anime.episodes || 1)
+            : log.episodes_watched
+        );
         setWatchedDate(log.watched_date);
         setReviewText(log.review_text || "");
         setHasSpoilers(log.has_spoilers);
       } else {
         setExistingLogId(null);
-        setStatus(anime.episodes && anime.episodes > 1 ? "watching" : "completed");
+        const shouldDefaultCompleted =
+          defaultCompleted || !(anime.episodes && anime.episodes > 1);
+        setStatus(shouldDefaultCompleted ? "completed" : "watching");
         setRating(null);
         setLiked(false);
         setRewatch(false);
-        setEpisodesWatched(anime.episodes && anime.episodes > 1 ? 1 : anime.episodes || 1);
+        setEpisodesWatched(shouldDefaultCompleted ? anime.episodes || 1 : 1);
         setWatchedDate(todayLocal());
         setReviewText("");
         setHasSpoilers(false);
@@ -73,7 +82,7 @@ export const LogModal: React.FC<LogModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [anime.id, anime.episodes, isOpen]);
+  }, [anime.id, anime.episodes, isOpen, defaultCompleted]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -226,14 +235,27 @@ export const LogModal: React.FC<LogModalProps> = ({
                 min={0}
                 max={totalEpisodes > 0 ? totalEpisodes : 9999}
                 value={episodesWatched}
-                onChange={(e) => setEpisodesWatched(Math.max(0, parseInt(e.target.value) || 0))}
+                onChange={(e) => {
+                  const nextVal = Math.max(0, parseInt(e.target.value) || 0);
+                  setEpisodesWatched(nextVal);
+                  if (totalEpisodes > 0 && nextVal >= totalEpisodes) {
+                    setStatus("completed");
+                  }
+                }}
                 className="flex-1 min-w-0 text-center bg-transparent border border-[#2C3640] rounded-lg py-1 text-sm font-mono font-black text-white focus:outline-none focus:border-[#00E054] [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
               />
               <button
                 type="button"
-                onClick={() =>
-                  setEpisodesWatched((p) => (totalEpisodes > 0 ? Math.min(totalEpisodes, p + 1) : p + 1))
-                }
+                onClick={() => {
+                  const nextVal =
+                    totalEpisodes > 0
+                      ? Math.min(totalEpisodes, episodesWatched + 1)
+                      : episodesWatched + 1;
+                  setEpisodesWatched(nextVal);
+                  if (totalEpisodes > 0 && nextVal >= totalEpisodes) {
+                    setStatus("completed");
+                  }
+                }}
                 className="w-8 h-8 shrink-0 rounded-lg bg-white/[0.04] border border-[#2C3640] text-[#9AB0C2] hover:text-white hover:border-[#00E054] flex items-center justify-center font-bold text-base transition-colors"
               >
                 +

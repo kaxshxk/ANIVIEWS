@@ -38,6 +38,21 @@ export function AuthModal({
     return () => cancelAnimationFrame(id);
   }, []);
 
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+    }
+    setPassword("");
+    setConfirmPassword("");
+    setError(null);
+  }, [isOpen, initialMode]);
+
+  useEffect(() => {
+    setPassword("");
+    setConfirmPassword("");
+    setError(null);
+  }, [mode]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {

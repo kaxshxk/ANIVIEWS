@@ -17,7 +17,7 @@ import {
   Layers,
 } from "lucide-react";
 import { getTrendingNow, getPopularThisSeason } from "@/lib/anilist";
-import { getUnifiedActivityFeed, UnifiedActivityItem } from "@/lib/koma-store";
+import { getUnifiedActivityFeed, UnifiedActivityItem, getLedgerTelemetry } from "@/lib/koma-store";
 import { getDailyAnimeQuote } from "@/lib/anime-quotes";
 import { PosterCard } from "@/components/PosterCard";
 import { HalfStarRating } from "@/components/HalfStarRating";
@@ -33,6 +33,14 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
 
   const [selectedAnimeForLog, setSelectedAnimeForLog] = useState<AniListAnime | null>(null);
+  const [telemetry, setTelemetry] = useState<{
+    totalLogs: number;
+    positiveSentimentPercent: number | null;
+  } | null>(null);
+
+  useEffect(() => {
+    getLedgerTelemetry().then(setTelemetry).catch(() => setTelemetry(null));
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -176,8 +184,13 @@ export default function HomePage() {
             <span className="text-[10px] font-mono text-neutral-400">UNIFIED SOCIAL LEDGER</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {activityFeed.map((item) => {
+          {activityFeed.length === 0 ? (
+            <div className="p-8 text-center rounded-2xl bg-[#1E252B] border border-[#2C3640] text-xs font-mono text-neutral-400">
+              No dispatches yet — log an anime
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {activityFeed.map((item) => {
               const isEpisode = item.type === "episode";
               const animeTitle = item.anime?.title_en || item.anime?.title_romaji || "Anime Title";
               const userAvatar =
@@ -216,7 +229,7 @@ export default function HomePage() {
                             target.src = fallbackUrl;
                           }
                         }}
-                        className="w-16 h-24 object-cover rounded-xl shadow border border-white/[0.08] group-hover:scale-105 transition-transform bg-[#1E252B]"
+                        className="w-16 h-24 object-cover rounded-none shadow border border-white/[0.08] group-hover:scale-105 transition-transform bg-[#1E252B]"
                       />
                     </Link>
 
@@ -229,12 +242,12 @@ export default function HomePage() {
                             <img
                               src={userAvatar}
                               alt={item.user?.username || "user"}
-                              className="w-5 h-5 rounded-full object-cover border border-[#00F59B]"
+                              className="w-[23px] h-[23px] rounded-full object-cover border border-[#00F59B]"
                             />
                           </Link>
                           <Link
                             href={`/u/${item.user?.username || "user"}`}
-                            className="text-xs font-mono font-bold text-white hover:text-[#00F59B] truncate"
+                            className="text-[15px] font-mono font-bold text-white hover:text-[#00F59B] truncate"
                           >
                             @{item.user?.username || "user"}
                           </Link>
@@ -321,6 +334,7 @@ export default function HomePage() {
               );
             })}
           </div>
+          )}
         </section>
 
         {/* Bottom Long Rectangle: Ledger Telemetry */}
@@ -335,13 +349,19 @@ export default function HomePage() {
 
           <div className="grid grid-cols-2 gap-4 text-center">
             <div className="p-3 rounded-none bg-white/[0.02] border border-white/[0.05]">
-              <span className="text-xl font-mono font-black text-white">4,281</span>
+              <span className="text-xl font-mono font-black text-white">
+                {telemetry ? telemetry.totalLogs.toLocaleString() : "—"}
+              </span>
               <span className="block text-[9px] font-mono text-neutral-400 uppercase tracking-wider">
                 Diary Logs
               </span>
             </div>
             <div className="p-3 rounded-none bg-white/[0.02] border border-white/[0.05]">
-              <span className="text-xl font-mono font-black text-[#00F59B]">94.2%</span>
+              <span className="text-xl font-mono font-black text-[#00F59B]">
+                {telemetry && telemetry.positiveSentimentPercent !== null
+                  ? `${telemetry.positiveSentimentPercent.toFixed(1)}%`
+                  : "—"}
+              </span>
               <span className="block text-[9px] font-mono text-neutral-400 uppercase tracking-wider">
                 Positive Sentiment
               </span>

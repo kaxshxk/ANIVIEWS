@@ -12,8 +12,6 @@ import {
   CheckCircle,
   Plus,
   ArrowRight,
-  AlertTriangle,
-  Play,
   Film,
   Layers,
   MessageSquare,
@@ -131,7 +129,10 @@ function AnimeDetailContent({
           id: userLog?.id,
           anilist_id: anilistId,
           status: nextStatus,
-          episodes_watched: userLog?.episodes_watched ?? (nextStatus === "completed" ? anime.episodes || 0 : 0),
+          episodes_watched:
+            nextStatus === "completed"
+              ? Math.max(userLog?.episodes_watched ?? 0, anime.episodes ?? 0)
+              : userLog?.episodes_watched ?? 0,
           rating: userLog?.rating ?? null,
           liked: userLog?.liked ?? false,
           rewatch: userLog?.rewatch ?? false,
@@ -245,16 +246,16 @@ function AnimeDetailContent({
       .catch(() => setLoading(false));
 
     getAnimeUserLog(anilistId).then(setUserLog);
-    getWatchLogs({ anilistId }).then((logs) =>
+    getWatchLogs({ anilistId }).then((logs) => {
       setCommunityReviews(
         logs.filter(
           (l) =>
             l.status !== "plan_to_watch" &&
             (l.rating !== null || Boolean(l.review_text?.trim()))
         )
-      )
-    );
-    getCommunityRatingDistribution(anilistId).then(setRatingStats);
+      );
+      getCommunityRatingDistribution(anilistId, logs).then(setRatingStats);
+    });
     getAllEpisodesCommunityStats(anilistId).then(setEpisodesStats);
 
     if (user?.id) {
@@ -275,6 +276,7 @@ function AnimeDetailContent({
       reloadData();
     });
     return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anilistId]);
 
   if (loading) {
@@ -303,7 +305,6 @@ function AnimeDetailContent({
   const titleEnglish = anime.title?.english;
   const titleRomaji = anime.title?.romaji || "Anime";
   const coverUrl = anime.coverImage?.extraLarge || anime.coverImage?.large;
-  const bannerUrl = anime.bannerImage || coverUrl;
   const studioName = anime.studios?.nodes?.[0]?.name;
   const isMovie = (anime.format || "").toUpperCase() === "MOVIE";
   const totalEpisodes = anime.episodes || 0;
@@ -701,7 +702,7 @@ function AnimeDetailContent({
                           <img
                             src={node.coverImage?.large}
                             alt={node.title?.english || node.title?.romaji}
-                            className="w-full h-28 object-cover rounded-lg shadow"
+                            className="w-full h-28 object-cover rounded-none shadow"
                           />
                           <span className="text-[11px] font-bold text-white group-hover:text-[#00F59B] line-clamp-2">
                             {node.title?.english || node.title?.romaji}

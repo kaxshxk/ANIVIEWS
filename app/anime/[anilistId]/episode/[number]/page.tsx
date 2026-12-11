@@ -9,11 +9,7 @@ import {
   Star,
   Heart,
   Plus,
-  AlertTriangle,
-  Film,
-  Calendar,
   CheckCircle,
-  Tv,
 } from "lucide-react";
 import { getAnimeById, getSeriesEpisodesMetadata, EpisodeMetadata } from "@/lib/anilist";
 import {
@@ -100,6 +96,7 @@ export default function EpisodeDetailPage({
       reloadData();
     });
     return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anilistId, episodeNumber]);
 
   if (loading) {
@@ -128,7 +125,10 @@ export default function EpisodeDetailPage({
   const animeTitle = anime.title?.english || anime.title?.romaji || "Anime";
   const episodeTitle = epMeta?.title || `Episode ${episodeNumber}`;
   const thumbnail = epMeta?.thumbnail || anime.bannerImage || anime.coverImage?.extraLarge;
-  const totalEpisodes = anime.episodes || 0;
+  const nextAiringEp = (anime as { nextAiringEpisode?: { episode?: number } })
+    .nextAiringEpisode?.episode;
+  const nextAiringMax = nextAiringEp ? nextAiringEp - 1 : null;
+  const totalEpisodes = anime.episodes ?? nextAiringMax ?? 0;
   const hasPrev = episodeNumber > 1;
   const hasNext = totalEpisodes > 0 ? episodeNumber < totalEpisodes : true;
 
@@ -184,7 +184,7 @@ export default function EpisodeDetailPage({
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
           {/* Episode Thumbnail */}
           {thumbnail && (
-            <div className="w-full sm:w-48 h-32 rounded-xl overflow-hidden border border-white/[0.12] flex-shrink-0 bg-black">
+            <div className="w-full sm:w-48 h-32 rounded-none overflow-hidden border border-white/[0.12] flex-shrink-0 bg-black">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={thumbnail}

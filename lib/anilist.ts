@@ -388,23 +388,48 @@ export async function getAnimeById(
 
 export async function getAnimeByIds(ids: number[]): Promise<AniListAnime[]> {
   if (!ids || ids.length === 0) return [];
-  const query = `
-    query ($ids: [Int]) {
-      Page (page: 1, perPage: 50) {
-        media (id_in: $ids, type: ANIME) {
-          ${MEDIA_FRAGMENT}
+
+  const positiveIds = Array.from(new Set(ids.filter((id) => id > 0)));
+  const negativeIds = Array.from(new Set(ids.filter((id) => id < 0)));
+  const byId = new Map<number, AniListAnime>();
+
+  if (positiveIds.length > 0) {
+    const query = `
+      query ($ids: [Int]) {
+        Page (page: 1, perPage: 50) {
+          media (id_in: $ids, type: ANIME) {
+            ${MEDIA_FRAGMENT}
+          }
         }
       }
-    }
-  `;
+    `;
 
-  try {
-    const data = await fetchAniList<{ Page: { media: AniListAnime[] } }>(query, { ids });
-    return data.Page.media || [];
-  } catch (err) {
-    console.error("Error fetching anime by ids:", ids, err);
-    return [];
+    try {
+      const data = await fetchAniList<{ Page: { media: AniListAnime[] } }>(query, {
+        ids: positiveIds,
+      });
+      for (const media of data.Page.media || []) {
+        byId.set(media.id, media);
+      }
+    } catch (err) {
+      console.error("Error fetching anime by ids:", positiveIds, err);
+    }
   }
+
+  if (negativeIds.length > 0) {
+    const tmdbResults = await Promise.all(
+      negativeIds.map((id) => getAnimeById(id).catch(() => null))
+    );
+    for (const media of tmdbResults) {
+      if (media) {
+        byId.set(media.id, media);
+      }
+    }
+  }
+
+  return ids
+    .map((id) => byId.get(id))
+    .filter((media): media is AniListAnime => Boolean(media));
 }
 
 export async function getAnimeByMalIds(malIds: number[]): Promise<Record<number, AniListAnime>> {

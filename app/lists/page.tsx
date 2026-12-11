@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { Plus, ListPlus, Search, X, ArrowUp, ArrowDown, Trash2, Check, Sparkles } from "lucide-react";
-import { getLists, saveList, deleteList, getCurrentUser, getAuthenticatedUser } from "@/lib/koma-store";
+import { getLists, saveList, getCurrentUser, getAuthenticatedUser } from "@/lib/koma-store";
 import { searchAnime } from "@/lib/anilist";
 import { CustomList, AniListAnime, Profile } from "@/types/koma";
 
@@ -160,6 +160,20 @@ export default function ListsPage() {
       </div>
 
       {/* Grid */}
+      {lists.length === 0 ? (
+        <div className="p-10 text-center rounded-2xl bg-[#1E252B] border border-[#2C3640] space-y-4">
+          <p className="text-xs font-mono text-neutral-400">
+            No curated lists yet. Start by creating your first collection.
+          </p>
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#00E054] hover:bg-[#00F55C] text-black font-mono font-bold text-xs uppercase tracking-wider rounded-xl transition-all"
+          >
+            <Plus className="w-4 h-4 stroke-[3]" />
+            <span>Curate a List</span>
+          </button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {lists.map((list) => {
           const userAvatar =
@@ -199,7 +213,7 @@ export default function ListsPage() {
                         key={idx}
                         src={cover}
                         alt="cover"
-                        className="w-14 h-20 object-cover rounded-xl shadow-md border-2 border-[#1E252B] group-hover:scale-105 transition-transform"
+                        className="w-14 h-20 object-cover rounded-none shadow-md border-2 border-[#1E252B] group-hover:scale-105 transition-transform"
                       />
                     ))}
                   </div>
@@ -229,6 +243,7 @@ export default function ListsPage() {
           );
         })}
       </div>
+      )}
 
       {/* Create List Modal */}
       {isCreateModalOpen && (
@@ -316,7 +331,7 @@ export default function ListsPage() {
                           <img
                             src={item.coverImage?.large}
                             alt="anime"
-                            className="w-8 h-10 object-cover rounded-md"
+                            className="w-8 h-10 object-cover rounded-none"
                           />
                           <div>
                             <span className="text-xs font-bold text-white block">
@@ -356,7 +371,7 @@ export default function ListsPage() {
                           <img
                             src={item.anime.coverImage?.large}
                             alt="poster"
-                            className="w-8 h-12 object-cover rounded shadow"
+                            className="w-8 h-12 object-cover rounded-none shadow"
                           />
                           <span className="text-xs font-bold text-white">
                             {item.anime.title?.english || item.anime.title?.romaji}

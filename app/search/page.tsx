@@ -33,15 +33,36 @@ const SORTS = [
   { label: "Alphabetical", value: "TITLE_ROMAJI" },
 ];
 
+const VALID_FORMATS = new Set(["ALL", ...ANIME_FORMATS]);
+const VALID_GENRES = new Set(["ALL", ...ANIME_GENRES]);
+const VALID_SORTS = new Set(SORTS.map((s) => s.value));
+
+function parseValidFormat(raw: string | null): string {
+  return raw && VALID_FORMATS.has(raw) ? raw : "ALL";
+}
+
+function parseValidGenre(raw: string | null): string {
+  return raw && VALID_GENRES.has(raw) ? raw : "ALL";
+}
+
+function parseValidYear(raw: string | null): string {
+  if (!raw || raw === "ALL") return "ALL";
+  return /^\d{4}$/.test(raw) ? raw : "ALL";
+}
+
+function parseValidSort(raw: string | null): string {
+  return raw && VALID_SORTS.has(raw) ? raw : "POPULARITY_DESC";
+}
+
 function SearchContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
   const initialQuery = searchParams.get("q") || "";
-  const initialFormat = searchParams.get("format") || "ALL";
-  const initialGenre = searchParams.get("genre") || "ALL";
-  const initialYear = searchParams.get("year") || "ALL";
-  const initialSort = searchParams.get("sort") || "POPULARITY_DESC";
+  const initialFormat = parseValidFormat(searchParams.get("format"));
+  const initialGenre = parseValidGenre(searchParams.get("genre"));
+  const initialYear = parseValidYear(searchParams.get("year"));
+  const initialSort = parseValidSort(searchParams.get("sort"));
 
   const [query, setQuery] = useState(initialQuery);
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
@@ -52,8 +73,10 @@ function SearchContent() {
 
   const [results, setResults] = useState<AniListAnime[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [selectedAnimeForLog, setSelectedAnimeForLog] = useState<AniListAnime | null>(null);
   const lastPushedQsRef = React.useRef<string | null>(null);
+  const searchRequestIdRef = React.useRef(0);
 
   // Synchronize when URL searchParams change externally (e.g. from the top navbar search bar)
   const searchParamsKey = searchParams.toString();
@@ -61,10 +84,10 @@ function SearchContent() {
     if (lastPushedQsRef.current === searchParamsKey) return;
     lastPushedQsRef.current = searchParamsKey;
     const nextQ = searchParams.get("q") || "";
-    const nextFormat = searchParams.get("format") || "ALL";
-    const nextGenre = searchParams.get("genre") || "ALL";
-    const nextYear = searchParams.get("year") || "ALL";
-    const nextSort = searchParams.get("sort") || "POPULARITY_DESC";
+    const nextFormat = parseValidFormat(searchParams.get("format"));
+    const nextGenre = parseValidGenre(searchParams.get("genre"));
+    const nextYear = parseValidYear(searchParams.get("year"));
+    const nextSort = parseValidSort(searchParams.get("sort"));
     const id = requestAnimationFrame(() => {
       setQuery(nextQ);
       setDebouncedQuery(nextQ);
@@ -101,11 +124,15 @@ function SearchContent() {
 
   useEffect(() => {
     let isMounted = true;
+    const requestId = ++searchRequestIdRef.current;
     const rafId = requestAnimationFrame(() => {
-      if (isMounted) setLoading(true);
+      if (isMounted && searchRequestIdRef.current === requestId) {
+        setLoading(true);
+        setSearchError(null);
+      }
     });
 
-    const yearNum = selectedYear !== "ALL" ? parseInt(selectedYear) : undefined;
+    const yearNum = selectedYear !== "ALL" ? parseInt(selectedYear, 10) : undefined;
 
     searchAnime({
       query: debouncedQuery,
@@ -117,14 +144,18 @@ function SearchContent() {
       perPage: 25,
     })
       .then((data) => {
-        if (isMounted) {
+        if (isMounted && searchRequestIdRef.current === requestId) {
           setResults(data.media || []);
           setLoading(false);
         }
       })
       .catch((err) => {
         console.error("Search error:", err);
-        if (isMounted) setLoading(false);
+        if (isMounted && searchRequestIdRef.current === requestId) {
+          setResults([]);
+          setSearchError("Failed to load search results. Please try again.");
+          setLoading(false);
+        }
       });
 
     updateUrl(debouncedQuery, selectedFormat, selectedGenre, selectedYear, selectedSort);
@@ -347,6 +378,13 @@ function SearchContent() {
             {Array.from({ length: 15 }).map((_, i) => (
               <div key={i} className="aspect-[3/4.2] bg-[#1E252B] animate-pulse rounded-xl border border-[#2C3640]" />
             ))}
+          </div>
+        ) : searchError ? (
+          <div className="text-center py-16 bg-[#1E252B] rounded-2xl border border-red-500/30 p-8 space-y-3 font-mono shadow-xl">
+            <h3 className="text-base font-bold text-red-400 uppercase tracking-wider">Search unavailable</h3>
+            <p className="text-xs text-[#9AB0C2] max-w-md mx-auto leading-relaxed">
+              {searchError}
+            </p>
           </div>
         ) : results.length === 0 ? (
           <div className="text-center py-20 bg-[#1E252B] rounded-2xl border border-[#2C3640] p-8 space-y-4 font-mono shadow-xl">

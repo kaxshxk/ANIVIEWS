@@ -140,6 +140,14 @@ ALTER TABLE public.episode_cache ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read access for episode_cache" ON public.episode_cache;
 CREATE POLICY "Public read access for episode_cache"
     ON public.episode_cache FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Authenticated insert access for episode_cache" ON public.episode_cache;
+CREATE POLICY "Authenticated insert access for episode_cache"
+    ON public.episode_cache FOR INSERT TO authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "Authenticated update access for episode_cache" ON public.episode_cache;
+CREATE POLICY "Authenticated update access for episode_cache"
+    ON public.episode_cache FOR UPDATE TO authenticated USING (true) WITH CHECK (true);
+
+CREATE INDEX IF NOT EXISTS idx_episode_cache_anilist_ep ON public.episode_cache(anilist_id, episode_number);
 
 CREATE INDEX IF NOT EXISTS idx_list_items_list_id_position ON public.list_items(list_id, position ASC);
 
@@ -314,3 +322,27 @@ CREATE TRIGGER on_auth_user_created
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO anon, authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
+
+
+-- ==========================================
+-- CUSTOMER SUPPORT & BUG REPORTS
+-- ==========================================
+CREATE TABLE IF NOT EXISTS public.support_messages (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  type TEXT NOT NULL DEFAULT 'bug' CHECK (type IN ('bug', 'message')),
+  contact TEXT,
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  page_url TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.support_messages ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Anyone can submit support messages" ON public.support_messages;
+CREATE POLICY "Anyone can submit support messages"
+  ON public.support_messages FOR INSERT
+  WITH CHECK (true);
+
+GRANT INSERT ON public.support_messages TO anon, authenticated;
